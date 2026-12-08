@@ -3199,6 +3199,14 @@
   return "_" + String(profileId).replace(/[^a-zA-Z0-9_]/g, "");
 }
 
+function splitStringChunks_(str, chunkSize) {
+  var chunks = [];
+  for (var i = 0; i < str.length; i += chunkSize) {
+    chunks.push(str.substring(i, i + chunkSize));
+  }
+  return chunks;
+}
+
 function doPost(e) {
   var data = JSON.parse(e.postData.contents);
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -3241,13 +3249,44 @@ function doPost(e) {
 
   var st = ss.getSheetByName("Historico_Lancamentos" + suffix) || ss.insertSheet("Historico_Lancamentos" + suffix);
   st.clearContents();
-  var headers = ["ID", "Ano", "Mês", "Data Operação", "Vencimento", "Descrição", "Observações", "Tipo", "Forma Pagamento", "Categoria", "Subcategoria", "Valor Original", "Juros/Multas", "Impostos", "Valor Total", "Quitado", "CardId", "IsFixed", "FixedSeriesId", "IsRefund", "ParcelaAtual", "TotalParcelas", "DataPagamento", "AnexosJSON", "ValorEfetivado"];
+  var headers = ["ID", "Ano", "Mês", "Data Operação", "Vencimento", "Descrição", "Observações", "Tipo", "Forma Pagamento", "Categoria", "Subcategoria", "Valor Original", "Juros/Multas", "Impostos", "Valor Total", "Quitado", "CardId", "IsFixed", "FixedSeriesId", "IsRefund", "ParcelaAtual", "TotalParcelas", "DataPagamento", "AnexosInfo", "ValorEfetivado"];
   st.appendRow(headers);
+
+  var sa = ss.getSheetByName("Anexos_Lancamentos" + suffix) || ss.insertSheet("Anexos_Lancamentos" + suffix);
+  sa.clearContents();
+  sa.appendRow(["TxID", "AttID", "Nome", "MimeType", "ChunkIndex", "TotalChunks", "Base64Chunk"]);
+  var attRows = [];
 
   if (data.transactions && data.transactions.length > 0) {
     var rows = data.transactions.map(function(t) {
+      var txId = String(t.id || "");
+      var hasAtt = Array.isArray(t.attachments) && t.attachments.length > 0;
+      var attSummary = "";
+      if (hasAtt) {
+        attSummary = t.attachments.length + " anexo(s)";
+        t.attachments.forEach(function(att) {
+          var rawData = String(att.dataUrl || "");
+          var chunks = splitStringChunks_(rawData, 45000);
+          if (chunks.length === 0) chunks = [""];
+          for (var cIdx = 0; cIdx < chunks.length; cIdx++) {
+            attRows.push([
+              txId,
+              String(att.id || ""),
+              String(att.name || "anexo"),
+              String(att.mimeType || "image/jpeg"),
+              cIdx,
+              chunks.length,
+              chunks[cIdx]
+            ]);
+          }
+        });
+      }
+      var settledVal = t.paid
+        ? ((t.settledAmount !== undefined && t.settledAmount !== null) ? Number(t.settledAmount) : (Number(t.originalAmount || t.amount) || 0))
+        : (Number(t.settledAmount) || 0);
+
       return [
-        t.id || "", t.year || 2026, Number(t.month) || 0,
+        txId, t.year || 2026, Number(t.month) || 0,
         t.operationDate ? "'" + t.operationDate : "",
         t.dueDate ? "'" + t.dueDate : "",
         t.description || "", t.notes || "", t.type || "", t.paymentMethod || "bank",
@@ -3257,11 +3296,15 @@ function doPost(e) {
         t.fixedSeriesId || "", t.isRefund ? "Sim" : "Não",
         t.currentInstallment || 1, t.totalInstallments || 1,
         t.paymentDate ? "'" + t.paymentDate : "",
-        (Array.isArray(t.attachments) && t.attachments.length > 0) ? JSON.stringify(t.attachments) : "",
-        t.paid ? (Number(t.settledAmount ?? t.originalAmount ?? t.amount) || 0) : (Number(t.settledAmount) || 0)
+        attSummary,
+        settledVal
       ];
     });
     st.getRange(2, 1, rows.length, headers.length).setValues(rows);
+  }
+
+  if (attRows.length > 0) {
+    sa.getRange(2, 1, attRows.length, 7).setValues(attRows);
   }
 
   var sc = ss.getSheetByName("Categorias_Subcategorias" + suffix) || ss.insertSheet("Categorias_Subcategorias" + suffix);
@@ -3330,16 +3373,61 @@ function doGet(e) {
     })).setMimeType(ContentService.MimeType.JSON);
   }
 
+  // Reconstrói os anexos divididos em blocos da aba Anexos_Lancamentos
+  var attByTxId = {};
+  var sa = ss.getSheetByName("Anexos_Lancamentos" + suffix);
+  if (sa && sa.getLastRow() >= 2) {
+    var aData = sa.getDataRange().getValues();
+    var grouped = {};
+    for (var a = 1; a < aData.length; a++) {
+      var ar = aData[a];
+      var tId = String(ar[0] || "");
+      var attId = String(ar[1] || ("att_" + a));
+      var key = tId + "::" + attId;
+      if (!grouped[key]) {
+        grouped[key] = {
+          txId: tId,
+          id: attId,
+          name: String(ar[2] || "anexo"),
+          mimeType: String(ar[3] || "image/jpeg"),
+          parts: []
+        };
+      }
+      grouped[key].parts.push({ idx: Number(ar[4]) || 0, val: String(ar[6] || "") });
+    }
+    Object.keys(grouped).forEach(function(k) {
+      var item = grouped[k];
+      item.parts.sort(function(x, y) { return x.idx - y.idx; });
+      var fullDataUrl = item.parts.map(function(p) { return p.val; }).join("");
+      if (!attByTxId[item.txId]) attByTxId[item.txId] = [];
+      attByTxId[item.txId].push({
+        id: item.id,
+        name: item.name,
+        mimeType: item.mimeType,
+        size: fullDataUrl.length,
+        dataUrl: fullDataUrl
+      });
+    });
+  }
+
   var txs = [];
   var st = ss.getSheetByName("Historico_Lancamentos" + suffix);
   if (st) {
     var data = st.getDataRange().getValues();
     for (var i = 1; i < data.length; i++) {
       var r = data[i];
+      var txId = String(r[0]);
       var opD = String(r[3] || "").replace(/^'/, "").split("T")[0];
       var dueD = String(r[4] || "").replace(/^'/, "").split("T")[0];
+      var parsedAtts = attByTxId[txId] || [];
+      if (parsedAtts.length === 0 && r[23] && String(r[23]).charAt(0) === "[") {
+        try {
+          var legacy = JSON.parse(String(r[23]));
+          if (Array.isArray(legacy)) parsedAtts = legacy;
+        } catch(ex) {}
+      }
       txs.push({
-        id: String(r[0]), year: Number(r[1]) || 2026, month: Number(r[2]) || 0,
+        id: txId, year: Number(r[1]) || 2026, month: Number(r[2]) || 0,
         operationDate: opD || dueD, dueDate: dueD,
         description: String(r[5]), notes: String(r[6] || ""), type: String(r[7]), paymentMethod: String(r[8]),
         categoryId: String(r[9]), subcategoryId: String(r[10]),
@@ -3348,7 +3436,7 @@ function doGet(e) {
         isFixed: String(r[17]).toLowerCase() === "sim", fixedSeriesId: String(r[18] || ""),
         isRefund: String(r[19]).toLowerCase() === "sim", currentInstallment: Number(r[20]) || 1, totalInstallments: Number(r[21]) || 1,
         paymentDate: String(r[22] || "").replace(/^'/, "").split("T")[0],
-        attachments: (function(rawAtt) { if (!rawAtt) return []; try { var p = JSON.parse(rawAtt); return Array.isArray(p) ? p : []; } catch(e) { return []; } })(r[23]),
+        attachments: parsedAtts,
         settledAmount: (r[24] !== undefined && r[24] !== "") ? (Number(r[24]) || 0) : (String(r[15]).toLowerCase() === "sim" ? (Number(r[11]) || Number(r[14]) || 0) : 0)
       });
     }
@@ -6969,7 +7057,7 @@ function doGet(e) {
             inp.click();
         }
 
-        function compressImageFileToDataUrl(file, maxDim = 1280, quality = 0.76) {
+        function compressImageFileToDataUrl(file, maxDim = 1024, quality = 0.72) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
                 reader.onload = ev => {
@@ -10026,7 +10114,7 @@ function doGet(e) {
                 await fetch(appState.appsScriptUrl, {
                     method: 'POST',
                     mode: 'no-cors',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify({
                         profileId: appState.activeProfileId,
                         profiles: getProfiles(),
