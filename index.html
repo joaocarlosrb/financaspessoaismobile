@@ -6972,21 +6972,42 @@ function doGet(e) {
             openModal('modalAttachmentViewer');
         }
 
+        function escapeHtmlText(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
         function deleteTxPrompt(id) {
             const tx = appState.transactions.find(t => t.id === id);
             if (!tx) return;
-            if (tx.isFixed && tx.fixedSeriesId) {
-                pendingSeriesAction = { action: 'delete', tx };
-                document.getElementById('seriesScopeTitle').textContent = 'Excluir Lançamento Fixo';
-                document.getElementById('seriesScopeDesc').textContent = `Deseja excluir "${tx.description}" apenas deste mês ou deste e dos próximos meses?`;
-                openModal('modalSeriesScope');
-            } else {
-                appState.transactions = appState.transactions.filter(t => t.id !== id);
-                saveState({ autoBackup: true });
-                refreshAll();
-                syncOpenStackedModals();
-                toast('Lançamento excluído.');
-            }
+
+            const safeDesc = escapeHtmlText(tx.description || 'Lançamento');
+            const formattedAmt = fmtBRL(tx.amount);
+
+            document.getElementById('confirmDelTitle').textContent = 'Excluir Transação';
+            document.getElementById('confirmDelMessage').innerHTML = `Deseja realmente excluir a transação <strong>"${safeDesc}"</strong> (${formattedAmt})?`;
+
+            document.getElementById('btnConfirmDelProceed').onclick = () => {
+                closeModal('modalConfirmDelete');
+                if (tx.isFixed && tx.fixedSeriesId) {
+                    pendingSeriesAction = { action: 'delete', tx };
+                    document.getElementById('seriesScopeTitle').textContent = 'Excluir Lançamento Fixo';
+                    document.getElementById('seriesScopeDesc').textContent = `Deseja excluir "${tx.description}" apenas deste mês ou deste e dos próximos meses?`;
+                    openModal('modalSeriesScope');
+                } else {
+                    appState.transactions = appState.transactions.filter(t => t.id !== id);
+                    saveState({ autoBackup: true });
+                    refreshAll();
+                    syncOpenStackedModals();
+                    toast('Lançamento excluído.');
+                }
+            };
+
+            openModal('modalConfirmDelete');
         }
 
         // ==================== FORMULÁRIO DE TRANSAÇÃO ====================
