@@ -501,8 +501,9 @@
             }
         }
 
-        /* Ajuste suave de tamanho no modal Nova Transação ao trocar o tipo */
-        #modalTransaction .modal-sheet {
+        /* Ajuste suave de tamanho nos modais ao exibir/ocultar campos */
+        #modalTransaction .modal-sheet,
+        #modalConfirmExpensePayment .modal-sheet {
             transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1), max-height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
         }
         .tx-form-section-anim {
@@ -2310,7 +2311,7 @@
                 <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2">
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                            <i class="fa-solid fa-paperclip theme-text"></i>Comprovante / Anexo (<span id="payModalAttachCount">0</span>)
+                            <i class="fa-solid fa-paperclip theme-text"></i>Anexo
                         </span>
                         <div class="flex items-center gap-1.5">
                             <button type="button" onclick="triggerTxAttachmentPicker('payModal', 'camera')" class="px-2.5 py-1 rounded-lg bg-slate-200/80 dark:bg-slate-700 text-xs font-bold flex items-center gap-1 active:scale-95">
@@ -4788,13 +4789,19 @@ function doGet(e) {
         }
 
         let autoBackupDebounceTimer = null;
+        let isCloudSyncInFlight = false;
+        let hasQueuedCloudSync = false;
 
         function triggerSilentAutoCloudBackup() {
             if (!appState.appsScriptUrl) return;
             clearTimeout(autoBackupDebounceTimer);
             autoBackupDebounceTimer = setTimeout(() => {
+                if (isCloudSyncInFlight) {
+                    hasQueuedCloudSync = true;
+                    return;
+                }
                 syncSaveToCloud(true);
-            }, 350);
+            }, 900);
         }
 
         function saveState(options = {}) {
@@ -6374,10 +6381,31 @@ function doGet(e) {
         }
 
         // ==================== MODAL DE EFETIVAÇÃO DE PAGAMENTO & ANEXOS ====================
-        let pendingPayExpenseContext = null; // { txId, onAfterConfirm }
+        let pendingPayExpenseContext = null; // { mode: 'expense' | 'card_invoice', txId?, cardId?, targetYear?, targetMonth?, onAfterConfirm? }
         let tempFormTxAttachments = [];
         let tempPayModalAttachments = [];
         let activeAttachPickerTarget = 'form'; // 'form' | 'det' | 'payModal'
+
+        function animateModalSheetResize(modalId, mutatorFn) {
+            const modal = document.getElementById(modalId);
+            const sheet = modal ? modal.querySelector('.modal-sheet') : null;
+            if (!sheet || modal.classList.contains('hidden')) {
+                mutatorFn();
+                return;
+            }
+            const startH = sheet.offsetHeight;
+            sheet.style.height = `${startH}px`;
+            mutatorFn();
+            sheet.style.height = 'auto';
+            const endH = sheet.offsetHeight;
+            sheet.style.height = `${startH}px`;
+            void sheet.offsetHeight;
+            sheet.style.height = `${endH}px`;
+            clearTimeout(sheet._resizeTimer);
+            sheet._resizeTimer = setTimeout(() => {
+                sheet.style.height = '';
+            }, 300);
+        }
 
         function setDetailTxPaid(paidState) {
             if (!activeDetailTxId) return;
@@ -6421,7 +6449,7 @@ function doGet(e) {
         function openConfirmExpensePaymentModal(txId, onAfterConfirm = null) {
             const tx = appState.transactions.find(t => t.id === txId);
             if (!tx) return;
-            pendingPayExpenseContext = { txId, onAfterConfirm };
+            pendingPayExpenseContext = { mode: 'expense', txId, onAfterConfirm };
 
             document.getElementById('payModalExpenseTitle').textContent = tx.description || 'Despesa';
             const origVal = Number(tx.originalAmount ?? tx.amount) || 0;
@@ -6437,9 +6465,66 @@ function doGet(e) {
             const initialCardId = tx.cardId || appState.creditCards[0]?.id || '';
             document.getElementById('payModalCardInput').value = initialCardId;
             syncPayModalCardLabel();
-            setPayModalMethod(tx.paymentMethod || 'bank');
+            setPayModalMethod(tx.paymentMethod || 'bank', false);
 
             tempPayModalAttachments = Array.isArray(tx.attachments) ? JSON.parse(JSON.stringify(tx.attachments)) : [];
+            renderPayModalAttachmentsList();
+
+            openModal('modalConfirmExpensePayment');
+        }
+
+        function openConfirmCardInvoicePaymentModal(cardId, customYear = null, customMonth = null, onAfterConfirm = null) {
+            const card = appState.creditCards.find(c => c.id === cardId);
+            if (!card) return;
+
+            const targetYear = customYear !== null ? Number(customYear) : Number(appState.selectedYear);
+            const targetMonth = customMonth !== null ? String(customMonth) : String(appState.selectedMonth);
+
+            const openTxs = appState.transactions.filter(t => {
+                const matchY = Number(t.year) === targetYear;
+                const matchM = targetMonth === 'ALL' || String(t.month) === targetMonth;
+                return matchY && matchM && t.paymentMethod === 'card' && (t.cardId || appState.creditCards[0]?.id) === cardId && t.type === 'expense' && !t.paid;
+            });
+
+            if (openTxs.length === 0) {
+                toast('Esta fatura já está totalmente quitada!');
+                return;
+            }
+
+            const refundTxs = appState.transactions.filter(t => {
+                const matchY = Number(t.year) === targetYear;
+                const matchM = targetMonth === 'ALL' || String(t.month) === targetMonth;
+                return matchY && matchM && t.paymentMethod === 'card' && (t.cardId || appState.creditCards[0]?.id) === cardId && t.isRefund;
+            });
+
+            const openSum = openTxs.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+            const refSum = refundTxs.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+            const netPending = Math.max(0.01, openSum - refSum);
+
+            pendingPayExpenseContext = {
+                mode: 'card_invoice',
+                cardId,
+                targetYear,
+                targetMonth,
+                onAfterConfirm
+            };
+
+            const periodLabel = targetMonth === 'ALL' ? `Ano ${targetYear}` : `${MONTHS[Number(targetMonth)]}/${targetYear}`;
+            document.getElementById('payModalExpenseTitle').textContent = `Fatura • ${card.name} (${periodLabel})`;
+            document.getElementById('payModalAmountInput').value = netPending.toFixed(2);
+            document.getElementById('payModalChargesInput').value = '';
+            updatePayModalTotalPreview();
+
+            const now = new Date();
+            const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            setTxDateFieldValue('payModalDateInput', todayIso);
+
+            const otherCard = appState.creditCards.find(c => c.id !== cardId) || appState.creditCards[0];
+            document.getElementById('payModalCardInput').value = otherCard ? otherCard.id : '';
+            syncPayModalCardLabel();
+            setPayModalMethod('bank', false);
+
+            tempPayModalAttachments = [];
             renderPayModalAttachmentsList();
 
             openModal('modalConfirmExpensePayment');
@@ -6460,35 +6545,44 @@ function doGet(e) {
             if (lbl) lbl.textContent = card ? card.name : 'Nenhum cartão cadastrado';
         }
 
-        function setPayModalMethod(method) {
-            document.getElementById('payModalMethodInput').value = method;
-            const btns = {
-                bank: 'btnPayModalBank',
-                card: 'btnPayModalCard',
-                wallet: 'btnPayModalWallet'
+        function setPayModalMethod(method, animate = true) {
+            const applyFn = () => {
+                document.getElementById('payModalMethodInput').value = method;
+                const btns = {
+                    bank: 'btnPayModalBank',
+                    card: 'btnPayModalCard',
+                    wallet: 'btnPayModalWallet'
+                };
+                Object.entries(btns).forEach(([k, id]) => {
+                    const el = document.getElementById(id);
+                    if (!el) return;
+                    el.className = k === method
+                        ? 'py-2 rounded-lg bg-white dark:bg-emerald-600 theme-text dark:text-white font-extrabold shadow-sm transition-all'
+                        : 'py-2 rounded-lg text-slate-600 dark:text-slate-300 transition-all';
+                });
+                const cardBox = document.getElementById('payModalCardBox');
+                if (cardBox) {
+                    const showCard = method === 'card';
+                    cardBox.classList.toggle('hidden', !showCard);
+                    if (showCard) {
+                        syncPayModalCardLabel();
+                        cardBox.classList.remove('tx-form-section-anim');
+                        void cardBox.offsetWidth;
+                        cardBox.classList.add('tx-form-section-anim');
+                    }
+                }
             };
-            Object.entries(btns).forEach(([k, id]) => {
-                const el = document.getElementById(id);
-                if (!el) return;
-                el.className = k === method
-                    ? 'py-2 rounded-lg bg-white dark:bg-emerald-600 theme-text dark:text-white font-extrabold shadow-sm transition-all'
-                    : 'py-2 rounded-lg text-slate-600 dark:text-slate-300 transition-all';
-            });
-            const cardBox = document.getElementById('payModalCardBox');
-            if (cardBox) {
-                cardBox.classList.toggle('hidden', method !== 'card');
-                if (method === 'card') syncPayModalCardLabel();
+
+            if (animate) {
+                animateModalSheetResize('modalConfirmExpensePayment', applyFn);
+            } else {
+                applyFn();
             }
         }
 
         function handleConfirmExpensePaymentSubmit(e) {
             e.preventDefault();
             if (!pendingPayExpenseContext) return;
-            const tx = appState.transactions.find(t => t.id === pendingPayExpenseContext.txId);
-            if (!tx) {
-                closeModal('modalConfirmExpensePayment');
-                return;
-            }
 
             const orig = parseFloat(document.getElementById('payModalAmountInput').value) || 0;
             const charges = parseFloat(document.getElementById('payModalChargesInput').value) || 0;
@@ -6501,6 +6595,75 @@ function doGet(e) {
                 return;
             }
 
+            const ctx = pendingPayExpenseContext;
+            pendingPayExpenseContext = null;
+
+            if (ctx.mode === 'card_invoice') {
+                const openTxs = appState.transactions.filter(t => {
+                    const matchY = Number(t.year) === Number(ctx.targetYear);
+                    const matchM = ctx.targetMonth === 'ALL' || String(t.month) === String(ctx.targetMonth);
+                    return matchY && matchM && t.paymentMethod === 'card' && (t.cardId || appState.creditCards[0]?.id) === ctx.cardId && t.type === 'expense' && !t.paid;
+                });
+
+                let cnt = 0;
+                openTxs.forEach(t => {
+                    t.paid = true;
+                    t.paymentDate = payDate;
+                    cnt++;
+                });
+
+                // Se houve encargos/juros informados no pagamento da fatura, registra lançamento de encargos na forma de pagamento escolhida
+                if (charges > 0) {
+                    const cardObj = appState.creditCards.find(c => c.id === ctx.cardId);
+                    const [py, pm] = (payDate || '').split('-').map(Number);
+                    const expCat = appState.categories.find(c => c.type === 'expense') || appState.categories[0];
+                    appState.transactions.push({
+                        id: 'tx_inv_chg_' + Date.now(),
+                        description: `Encargos Fatura • ${cardObj ? cardObj.name : 'Cartão'}`,
+                        notes: 'Encargos / juros adicionados na quitação da fatura',
+                        originalAmount: charges,
+                        interestPenalty: 0,
+                        taxes: 0,
+                        amount: charges,
+                        year: py || Number(ctx.targetYear),
+                        month: pm ? (pm - 1) : (ctx.targetMonth === 'ALL' ? new Date().getMonth() : Number(ctx.targetMonth)),
+                        operationDate: payDate,
+                        dueDate: payDate,
+                        paymentDate: payDate,
+                        type: 'expense',
+                        paymentMethod: method,
+                        cardId: method === 'card' ? cardId : null,
+                        categoryId: expCat ? expCat.id : 'cat_lazer',
+                        subcategoryId: '',
+                        paid: true,
+                        isFixed: false,
+                        fixedSeriesId: null,
+                        isRefund: false,
+                        currentInstallment: 1,
+                        totalInstallments: 1,
+                        attachments: JSON.parse(JSON.stringify(tempPayModalAttachments || []))
+                    });
+                } else if (tempPayModalAttachments.length > 0 && openTxs.length > 0) {
+                    const firstTx = openTxs[0];
+                    if (!Array.isArray(firstTx.attachments)) firstTx.attachments = [];
+                    firstTx.attachments.push(...JSON.parse(JSON.stringify(tempPayModalAttachments)));
+                }
+
+                closeModal('modalConfirmExpensePayment');
+                saveState({ autoBackup: true });
+                refreshAll();
+                syncOpenStackedModals();
+                if (typeof ctx.onAfterConfirm === 'function') ctx.onAfterConfirm();
+                toast(`Fatura quitada (${cnt} lançamento(s))!`);
+                return;
+            }
+
+            const tx = appState.transactions.find(t => t.id === ctx.txId);
+            if (!tx) {
+                closeModal('modalConfirmExpensePayment');
+                return;
+            }
+
             tx.originalAmount = orig;
             tx.interestPenalty = charges;
             tx.amount = orig + charges + (Number(tx.taxes) || 0);
@@ -6510,14 +6673,11 @@ function doGet(e) {
             tx.attachments = tempPayModalAttachments;
             tx.paid = true;
 
-            const cb = pendingPayExpenseContext.onAfterConfirm;
-            pendingPayExpenseContext = null;
-
             closeModal('modalConfirmExpensePayment');
             saveState({ autoBackup: true });
             refreshAll();
             syncOpenStackedModals();
-            if (typeof cb === 'function') cb();
+            if (typeof ctx.onAfterConfirm === 'function') ctx.onAfterConfirm();
             toast('Despesa quitada com sucesso!');
         }
 
@@ -6663,29 +6823,29 @@ function doGet(e) {
 
         function renderPayModalAttachmentsList() {
             const listEl = document.getElementById('payModalAttachmentsList');
-            const cntEl = document.getElementById('payModalAttachCount');
-            if (!listEl || !cntEl) return;
+            if (!listEl) return;
 
-            cntEl.textContent = String(tempPayModalAttachments.length);
-            if (tempPayModalAttachments.length === 0) {
-                listEl.innerHTML = '<p class="text-[11px] text-slate-400">Nenhum comprovante anexado.</p>';
-                return;
-            }
+            animateModalSheetResize('modalConfirmExpensePayment', () => {
+                if (tempPayModalAttachments.length === 0) {
+                    listEl.innerHTML = '<p class="text-[11px] text-slate-400">Nenhum anexo selecionado.</p>';
+                    return;
+                }
 
-            listEl.innerHTML = tempPayModalAttachments.map((att, idx) => {
-                const isPdf = att.mimeType === 'application/pdf';
-                return `
-                    <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-xs">
-                        <button type="button" onclick="openAttachmentViewerByObj('payModal', ${idx})" class="flex items-center gap-2 min-w-0 flex-1 text-left">
-                            <i class="fa-solid ${isPdf ? 'fa-file-pdf text-rose-500' : 'fa-image text-emerald-500'} shrink-0"></i>
-                            <span class="font-bold truncate">${att.name}</span>
-                        </button>
-                        <button type="button" onclick="removePayModalAttachment(${idx})" class="text-rose-500 px-1.5 py-0.5 shrink-0">
-                            <i class="fa-solid fa-trash-can text-[11px]"></i>
-                        </button>
-                    </div>
-                `;
-            }).join('');
+                listEl.innerHTML = tempPayModalAttachments.map((att, idx) => {
+                    const isPdf = att.mimeType === 'application/pdf';
+                    return `
+                        <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-xs">
+                            <button type="button" onclick="openAttachmentViewerByObj('payModal', ${idx})" class="flex items-center gap-2 min-w-0 flex-1 text-left">
+                                <i class="fa-solid ${isPdf ? 'fa-file-pdf text-rose-500' : 'fa-image text-emerald-500'} shrink-0"></i>
+                                <span class="font-bold truncate">${att.name}</span>
+                            </button>
+                            <button type="button" onclick="removePayModalAttachment(${idx})" class="text-rose-500 px-1.5 py-0.5 shrink-0">
+                                <i class="fa-solid fa-trash-can text-[11px]"></i>
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+            });
         }
 
         function removePayModalAttachment(idx) {
@@ -8364,16 +8524,9 @@ function doGet(e) {
 
             const btnPay = document.getElementById('btnPayWholeInvoice');
             btnPay.onclick = () => {
-                let cnt = 0;
-                txs.forEach(t => {
-                    if (t.type === 'expense' && !t.paid) { t.paid = true; cnt++; }
+                openConfirmCardInvoicePaymentModal(cardId, customYear, customMonth, () => {
+                    openCardInvoiceModal(cardId, customYear, customMonth);
                 });
-                if (cnt > 0) {
-                    saveState({ autoBackup: true });
-                    refreshAll();
-                    toast(`${cnt} lançamento(s) da fatura quitados!`);
-                }
-                openCardInvoiceModal(cardId, customYear, customMonth);
             };
 
             const listEl = document.getElementById('invModalItemsList');
@@ -8419,18 +8572,7 @@ function doGet(e) {
         });
 
         function payCardInvoice(cardId) {
-            let cnt = 0;
-            getPeriodTxs().forEach(t => {
-                if (t.paymentMethod === 'card' && (t.cardId || appState.creditCards[0]?.id) === cardId && t.type === 'expense' && !t.paid) {
-                    t.paid = true;
-                    cnt++;
-                }
-            });
-            if (cnt > 0) {
-                saveState({ autoBackup: true });
-                refreshAll();
-                toast(`${cnt} lançamento(s) da fatura quitados!`);
-            }
+            openConfirmCardInvoicePaymentModal(cardId, appState.selectedYear, appState.selectedMonth);
         }
 
         function reopenCardInvoice(cardId) {
@@ -9542,9 +9684,15 @@ function doGet(e) {
                 }
                 return;
             }
+            if (isCloudSyncInFlight) {
+                hasQueuedCloudSync = true;
+                return;
+            }
+            isCloudSyncInFlight = true;
             if (!silent) toast('Verificando versão no Google Drive...');
             try {
-                if (!forceOverwrite) {
+                // Só verifica conflito de versão em salvamento manual explícito (nunca interrompe edições rápidas automáticas)
+                if (!silent && !forceOverwrite) {
                     try {
                         const checkUrl = appState.appsScriptUrl + (appState.appsScriptUrl.includes('?') ? '&' : '?') + 'checkVersion=1&profileId=' + encodeURIComponent(appState.activeProfileId);
                         const verRes = await fetch(checkUrl);
@@ -9553,7 +9701,7 @@ function doGet(e) {
                             const remoteMs = Date.parse(verData.lastModified);
                             const localIso = getLocalSyncTimestampIso();
                             const localMs = localIso ? Date.parse(localIso) : 0;
-                            if (!isNaN(remoteMs) && remoteMs > (isNaN(localMs) ? 0 : localMs + 1500)) {
+                            if (!isNaN(remoteMs) && remoteMs > (isNaN(localMs) ? 0 : localMs + 10000)) {
                                 showBackupVersionConflictModal(verData.lastModified, localIso);
                                 return;
                             }
@@ -9588,6 +9736,12 @@ function doGet(e) {
                 if (!silent) toast('Backup salvo no Google Drive!');
             } catch (e) {
                 if (!silent) toast('Erro ao conectar com Google Drive.');
+            } finally {
+                isCloudSyncInFlight = false;
+                if (hasQueuedCloudSync) {
+                    hasQueuedCloudSync = false;
+                    triggerSilentAutoCloudBackup();
+                }
             }
         }
 
