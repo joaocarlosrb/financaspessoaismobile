@@ -4667,12 +4667,56 @@ function doGet(e) {
             }
         }
 
-        // Garante que toda série fixa (conta, carteira ou cartão) se estenda continuamente através dos anos futuros
+        function getStoppedSeriesMap() {
+            try {
+                const raw = localStorage.getItem(getStorageKey('orcamento_stopped_fixed_series_v1'));
+                const parsed = raw ? JSON.parse(raw) : {};
+                return (parsed && typeof parsed === 'object') ? parsed : {};
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function setSeriesStoppedAt(sid, year, month) {
+            if (!sid) return;
+            const map = getStoppedSeriesMap();
+            const newLimit = (Number(year) * 12) + Number(month);
+            if (map[sid] === undefined || newLimit < Number(map[sid])) {
+                map[sid] = newLimit;
+                try {
+                    localStorage.setItem(getStorageKey('orcamento_stopped_fixed_series_v1'), JSON.stringify(map));
+                } catch (e) {}
+            }
+        }
+
+        function getSkippedFixedMonthsSet() {
+            try {
+                const raw = localStorage.getItem(getStorageKey('orcamento_skipped_fixed_months_v1'));
+                const parsed = raw ? JSON.parse(raw) : [];
+                return new Set(Array.isArray(parsed) ? parsed : []);
+            } catch (e) {
+                return new Set();
+            }
+        }
+
+        function addSkippedFixedMonth(sid, year, month) {
+            if (!sid) return;
+            const set = getSkippedFixedMonthsSet();
+            set.add(`${sid}::${Number(year)}-${Number(month)}`);
+            try {
+                localStorage.setItem(getStorageKey('orcamento_skipped_fixed_months_v1'), JSON.stringify(Array.from(set)));
+            } catch (e) {}
+        }
+
+        // Garante que toda série fixa (conta, carteira ou cartão) se estenda continuamente através dos anos futuros,
+        // respeitando séries encerradas ("Este e todos os meses subsequentes") e meses individuais removidos
         function ensureFixedSeriesProjection(horizonYears = 5) {
             if (!Array.isArray(appState.transactions) || appState.transactions.length === 0) return false;
             const currentYear = new Date().getFullYear();
             const selectedY = Number(appState.selectedYear) || currentYear;
             const targetMaxYear = Math.max(currentYear, selectedY) + horizonYears;
+            const stoppedMap = getStoppedSeriesMap();
+            const skippedSet = getSkippedFixedMonthsSet();
 
             // Agrupa transações fixas por fixedSeriesId (ou cria chave para fixas antigas sem fixedSeriesId)
             const seriesMap = new Map();
@@ -4706,6 +4750,7 @@ function doGet(e) {
                 const template = items[items.length - 1];
                 const startY = Number(template.year) || currentYear;
                 const startM = Number(template.month) || 0;
+                const stopYM = stoppedMap[sid] !== undefined ? Number(stoppedMap[sid]) : null;
                 const templateDay = template.dueDate && template.dueDate.includes('-')
                     ? (Number(template.dueDate.split('-')[2]) || 10)
                     : 10;
@@ -4715,8 +4760,12 @@ function doGet(e) {
                 if (cm > 11) { cm = 0; cy++; }
 
                 while (cy <= targetMaxYear) {
+                    const curYM = (cy * 12) + cm;
+                    if (stopYM !== null && curYM >= stopYM) break;
+
                     const key = `${cy}-${cm}`;
-                    if (!existingYM.has(key)) {
+                    const skipKey = `${sid}::${key}`;
+                    if (!existingYM.has(key) && !skippedSet.has(skipKey)) {
                         const maxD = new Date(cy, cm + 1, 0).getDate();
                         const safeD = Math.min(templateDay, maxD);
                         const dIso = `${cy}-${String(cm + 1).padStart(2, '0')}-${String(safeD).padStart(2, '0')}`;
@@ -7874,18 +7923,28 @@ function doGet(e) {
             if (!pendingSeriesAction) return;
             const { action, tx, payload } = pendingSeriesAction;
             const sy = Number(tx.year), sm = Number(tx.month);
+            const sid = tx.fixedSeriesId;
 
             if (action === 'delete') {
                 if (scope === 'subsequent') {
-                    appState.transactions = appState.transactions.filter(t => !(t.fixedSeriesId === tx.fixedSeriesId && (Number(t.year) > sy || (Number(t.year) === sy && Number(t.month) >= sm))));
+                    setSeriesStoppedAt(sid, sy, sm);
+                    appState.transactions = appState.transactions.filter(t => !(t.fixedSeriesId === sid && (Number(t.year) > sy || (Number(t.year) === sy && Number(t.month) >= sm))));
+                    // Marca o último registro anterior restante como não fixo para impedir reprojeção futura
+                    const remainingSeries = appState.transactions
+                        .filter(t => t.fixedSeriesId === sid)
+                        .sort((a, b) => ((Number(a.year) * 12) + Number(a.month)) - ((Number(b.year) * 12) + Number(b.month)));
+                    if (remainingSeries.length > 0) {
+                        remainingSeries[remainingSeries.length - 1].isFixed = false;
+                    }
                 } else {
+                    addSkippedFixedMonth(sid, sy, sm);
                     appState.transactions = appState.transactions.filter(t => t.id !== tx.id);
                 }
                 toast('Lançamento(s) excluído(s).');
             } else if (action === 'edit') {
                 if (scope === 'subsequent') {
                     appState.transactions.forEach(t => {
-                        if (t.fixedSeriesId === tx.fixedSeriesId && (Number(t.year) > sy || (Number(t.year) === sy && Number(t.month) >= sm))) {
+                        if (t.fixedSeriesId === sid && (Number(t.year) > sy || (Number(t.year) === sy && Number(t.month) >= sm))) {
                             t.description = payload.description;
                             t.notes = payload.notes;
                             t.originalAmount = payload.originalAmount;
@@ -7898,6 +7957,7 @@ function doGet(e) {
                         }
                     });
                 } else {
+                    addSkippedFixedMonth(sid, sy, sm);
                     Object.assign(tx, payload, { isFixed: false, fixedSeriesId: null });
                 }
                 toast('Lançamento(s) atualizado(s).');
