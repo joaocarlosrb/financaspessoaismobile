@@ -1920,6 +1920,24 @@
                         <p id="detTxNotes" class="text-slate-600 dark:text-slate-300 font-medium"></p>
                     </div>
                 </div>
+
+                <!-- Anexos do Lançamento -->
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 space-y-2 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-slate-500 dark:text-slate-400 font-extrabold flex items-center gap-1.5">
+                            <i class="fa-solid fa-paperclip theme-text"></i>Anexos (<span id="detTxAttachmentsCount">0</span>)
+                        </span>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="triggerTxAttachmentPicker('det', 'camera')" class="px-2.5 py-1 rounded-lg bg-slate-200/80 dark:bg-slate-700 font-bold flex items-center gap-1 active:scale-95">
+                                <i class="fa-solid fa-camera text-[11px] theme-text"></i><span>Câmera</span>
+                            </button>
+                            <button type="button" onclick="triggerTxAttachmentPicker('det', 'file')" class="px-2.5 py-1 rounded-lg theme-btn font-bold flex items-center gap-1 active:scale-95">
+                                <i class="fa-solid fa-plus text-[11px]"></i><span>Anexar</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="detTxAttachmentsList" class="space-y-1.5"></div>
+                </div>
             </div>
 
             <div class="p-3.5 border-t border-slate-200 dark:border-slate-800 flex gap-2 shrink-0">
@@ -2192,13 +2210,24 @@
                     </div>
                 </div>
 
-                <!-- Status Quitado + Observações Compactos -->
+                <!-- Status Quitado + Observações + Anexos Compactos -->
                 <div class="grid grid-cols-1 gap-1.5">
                     <label id="txPaidRowLabel" class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
                         <span class="text-xs font-bold">Marcar como Quitado / Pago</span>
                         <input type="checkbox" id="txPaidCheckbox" class="w-4 h-4 rounded accent-emerald-600 shrink-0">
                     </label>
-                    <input type="text" id="txNotesInput" placeholder="Observações (opcional)..." class="w-full px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+                    <div class="flex items-center gap-1.5">
+                        <input type="text" id="txNotesInput" placeholder="Observações (opcional)..." class="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+                        <button type="button" onclick="triggerTxAttachmentPicker('form', 'camera')" title="Tirar Foto" class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-extrabold flex items-center gap-1 shrink-0 active:scale-95">
+                            <i class="fa-solid fa-camera theme-text"></i>
+                        </button>
+                        <button type="button" onclick="triggerTxAttachmentPicker('form', 'file')" title="Anexar Foto ou PDF" class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-extrabold flex items-center gap-1 shrink-0 active:scale-95">
+                            <i class="fa-solid fa-paperclip theme-text"></i>
+                            <span>Anexo</span>
+                            <span id="formTxAttachBadge" class="hidden px-1.5 py-0.2 rounded-full theme-btn text-[10px]">0</span>
+                        </button>
+                    </div>
+                    <div id="formTxAttachmentsPreview" class="hidden flex gap-1.5 overflow-x-auto no-scrollbar pt-0.5"></div>
                 </div>
 
                 <div class="pt-1 flex flex-wrap gap-2">
@@ -2209,6 +2238,121 @@
                     </button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Inputs ocultos para anexos (Fotos, Câmera ou PDF) -->
+    <input type="file" id="globalTxAttachFileInput" accept="image/*,application/pdf,.pdf" multiple onchange="handleTxAttachmentFilesSelected(event)" class="hidden">
+    <input type="file" id="globalTxAttachCameraInput" accept="image/*" capture="environment" onchange="handleTxAttachmentFilesSelected(event)" class="hidden">
+
+    <!-- ==================== MODAL: EFETIVAR PAGAMENTO DE DESPESA ==================== -->
+    <div id="modalConfirmExpensePayment" onclick="if(event.target===this) closeModal('modalConfirmExpensePayment')" class="modal-backdrop hidden z-[115]">
+        <div class="modal-sheet max-w-sm">
+            <div class="theme-gradient p-4 text-white flex items-center justify-between shrink-0">
+                <div class="min-w-0 pr-2">
+                    <h3 class="text-base font-extrabold truncate">Efetivar Pagamento</h3>
+                    <p id="payModalExpenseTitle" class="text-xs text-white/85 truncate">Confirme os dados antes de quitar</p>
+                </div>
+                <button type="button" onclick="closeModal('modalConfirmExpensePayment')" class="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleConfirmExpensePaymentSubmit(event)" class="p-4 space-y-3.5 overflow-y-auto flex-1">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label for="payModalAmountInput" class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Valor (R$)</label>
+                        <input type="number" step="0.01" min="0.01" id="payModalAmountInput" oninput="updatePayModalTotalPreview()" required placeholder="0,00" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-extrabold">
+                    </div>
+                    <div>
+                        <label for="payModalChargesInput" class="block text-xs font-bold text-rose-600 mb-1">Encargos / Juros (R$)</label>
+                        <input type="number" step="0.01" min="0" id="payModalChargesInput" oninput="updatePayModalTotalPreview()" placeholder="0,00" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-rose-600">
+                    </div>
+                </div>
+
+                <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800 flex items-center justify-between text-xs">
+                    <span class="font-bold text-emerald-800 dark:text-emerald-300">Total Efetivado:</span>
+                    <strong id="payModalTotalPreview" class="text-base font-black text-emerald-700 dark:text-emerald-300">R$ 0,00</strong>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Data Pagamento</label>
+                    <input type="hidden" id="payModalDateInput" required>
+                    <button type="button" onclick="openAppDatePicker('payModalDateInput', 'Data de Pagamento')" class="pretty-select-trigger w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-extrabold flex items-center justify-between gap-2 text-left">
+                        <span class="flex items-center gap-2 min-w-0">
+                            <i class="fa-regular fa-calendar-check theme-text text-xs shrink-0"></i>
+                            <span id="lblPayModalDate" class="truncate">--/--/----</span>
+                        </span>
+                        <i class="fa-solid fa-chevron-down text-[10px] opacity-60 shrink-0"></i>
+                    </button>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-300">Forma de Pagamento</label>
+                    <input type="hidden" id="payModalMethodInput" value="bank">
+                    <input type="hidden" id="payModalCardInput" value="">
+                    <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">
+                        <button type="button" id="btnPayModalBank" onclick="setPayModalMethod('bank')" class="py-2 rounded-lg bg-white dark:bg-slate-700 theme-text shadow-sm">Conta</button>
+                        <button type="button" id="btnPayModalCard" onclick="setPayModalMethod('card')" class="py-2 rounded-lg text-slate-500">Cartão de Crédito</button>
+                        <button type="button" id="btnPayModalWallet" onclick="setPayModalMethod('wallet')" class="py-2 rounded-lg text-slate-500">Carteira</button>
+                    </div>
+                </div>
+
+                <div id="payModalCardBox" class="hidden space-y-1">
+                    <label class="block text-xs font-bold text-purple-700 dark:text-purple-300">Selecionar Cartão de Crédito</label>
+                    <button type="button" onclick="openOptionPicker('payModalCard')" class="pretty-select-trigger w-full px-3 py-2.5 rounded-xl bg-purple-50 dark:bg-purple-950/35 border border-purple-200 dark:border-purple-800 text-xs font-extrabold flex items-center justify-between gap-2 text-left">
+                        <span id="lblPayModalCard" class="truncate">Cartão</span>
+                        <i class="fa-solid fa-chevron-down text-[10px] opacity-60 shrink-0"></i>
+                    </button>
+                </div>
+
+                <!-- Anexar Comprovante no Pagamento -->
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                            <i class="fa-solid fa-paperclip theme-text"></i>Comprovante / Anexo (<span id="payModalAttachCount">0</span>)
+                        </span>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="triggerTxAttachmentPicker('payModal', 'camera')" class="px-2.5 py-1 rounded-lg bg-slate-200/80 dark:bg-slate-700 text-xs font-bold flex items-center gap-1 active:scale-95">
+                                <i class="fa-solid fa-camera theme-text"></i><span>Câmera</span>
+                            </button>
+                            <button type="button" onclick="triggerTxAttachmentPicker('payModal', 'file')" class="px-2.5 py-1 rounded-lg theme-btn text-xs font-bold flex items-center gap-1 active:scale-95">
+                                <i class="fa-solid fa-plus"></i><span>Foto / PDF</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="payModalAttachmentsList" class="space-y-1"></div>
+                </div>
+
+                <div class="pt-1 flex gap-2">
+                    <button type="button" onclick="closeModal('modalConfirmExpensePayment')" class="flex-1 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs sm:text-sm font-bold">Cancelar</button>
+                    <button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold shadow-sm flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-circle-check"></i><span>Confirmar Quitação</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: VISUALIZADOR DE ANEXO ==================== -->
+    <div id="modalAttachmentViewer" onclick="if(event.target===this) closeModal('modalAttachmentViewer')" class="modal-backdrop hidden z-[140]">
+        <div class="modal-sheet max-w-md">
+            <div class="theme-gradient p-4 text-white flex items-center justify-between shrink-0">
+                <div class="min-w-0 pr-2">
+                    <h3 id="attViewerTitle" class="text-sm sm:text-base font-extrabold truncate">Anexo</h3>
+                    <p id="attViewerSub" class="text-xs text-white/80 truncate">Visualização</p>
+                </div>
+                <button type="button" onclick="closeModal('modalAttachmentViewer')" class="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="attViewerBody" class="p-4 flex-1 overflow-y-auto flex flex-col items-center justify-center bg-slate-100 dark:bg-slate-950 min-h-[240px]"></div>
+            <div class="p-3.5 border-t border-slate-200 dark:border-slate-800 flex gap-2 shrink-0">
+                <a id="btnAttViewerDownload" href="#" download="anexo" class="flex-1 py-2.5 rounded-xl theme-btn text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-download"></i><span>Baixar Arquivo</span>
+                </a>
+                <button type="button" onclick="closeModal('modalAttachmentViewer')" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs sm:text-sm font-bold">Fechar</button>
+            </div>
         </div>
     </div>
 
@@ -3069,7 +3213,7 @@ function doPost(e) {
 
   var st = ss.getSheetByName("Historico_Lancamentos" + suffix) || ss.insertSheet("Historico_Lancamentos" + suffix);
   st.clearContents();
-  var headers = ["ID", "Ano", "Mês", "Data Operação", "Vencimento", "Descrição", "Observações", "Tipo", "Forma Pagamento", "Categoria", "Subcategoria", "Valor Original", "Juros/Multas", "Impostos", "Valor Total", "Quitado", "CardId", "IsFixed", "FixedSeriesId", "IsRefund", "ParcelaAtual", "TotalParcelas"];
+  var headers = ["ID", "Ano", "Mês", "Data Operação", "Vencimento", "Descrição", "Observações", "Tipo", "Forma Pagamento", "Categoria", "Subcategoria", "Valor Original", "Juros/Multas", "Impostos", "Valor Total", "Quitado", "CardId", "IsFixed", "FixedSeriesId", "IsRefund", "ParcelaAtual", "TotalParcelas", "DataPagamento", "AnexosJSON"];
   st.appendRow(headers);
 
   if (data.transactions && data.transactions.length > 0) {
@@ -3083,7 +3227,9 @@ function doPost(e) {
         t.originalAmount || t.amount || 0, t.interestPenalty || 0, t.taxes || 0, t.amount || 0,
         t.paid ? "Sim" : "Não", t.cardId || "", t.isFixed ? "Sim" : "Não",
         t.fixedSeriesId || "", t.isRefund ? "Sim" : "Não",
-        t.currentInstallment || 1, t.totalInstallments || 1
+        t.currentInstallment || 1, t.totalInstallments || 1,
+        t.paymentDate ? "'" + t.paymentDate : "",
+        (Array.isArray(t.attachments) && t.attachments.length > 0) ? JSON.stringify(t.attachments) : ""
       ];
     });
     st.getRange(2, 1, rows.length, headers.length).setValues(rows);
@@ -3171,7 +3317,9 @@ function doGet(e) {
         originalAmount: Number(r[11]) || 0, interestPenalty: Number(r[12]) || 0, taxes: Number(r[13]) || 0, amount: Number(r[14]) || 0,
         paid: String(r[15]).toLowerCase() === "sim", cardId: String(r[16] || ""),
         isFixed: String(r[17]).toLowerCase() === "sim", fixedSeriesId: String(r[18] || ""),
-        isRefund: String(r[19]).toLowerCase() === "sim", currentInstallment: Number(r[20]) || 1, totalInstallments: Number(r[21]) || 1
+        isRefund: String(r[19]).toLowerCase() === "sim", currentInstallment: Number(r[20]) || 1, totalInstallments: Number(r[21]) || 1,
+        paymentDate: String(r[22] || "").replace(/^'/, "").split("T")[0],
+        attachments: (function(rawAtt) { if (!rawAtt) return []; try { var p = JSON.parse(rawAtt); return Array.isArray(p) ? p : []; } catch(e) { return []; } })(r[23])
       });
     }
   }
@@ -5951,6 +6099,7 @@ function doGet(e) {
                                 <span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-bold">${methodTxt}</span>
                                 ${t.isFixed ? '<span class="px-2.5 py-1 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-bold">Fixa</span>' : ''}
                                 ${(Number(t.totalInstallments) || 1) > 1 ? `<span class="px-2.5 py-1 rounded-lg bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-bold">${t.currentInstallment}/${t.totalInstallments}</span>` : ''}
+                                ${(Array.isArray(t.attachments) && t.attachments.length > 0) ? `<span class="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold"><i class="fa-solid fa-paperclip mr-1"></i>${t.attachments.length}</span>` : ''}
                             </div>
 
                             <div class="flex items-center gap-2" onclick="event.stopPropagation()">
@@ -6092,6 +6241,7 @@ function doGet(e) {
             } else {
                 notesRow.classList.add('hidden');
             }
+            renderDetailTxAttachments(tx);
 
             document.getElementById('btnDetTxEdit').onclick = () => {
                 closeModal('modalTxDetails');
@@ -6223,26 +6373,394 @@ function doGet(e) {
             }
         }
 
+        // ==================== MODAL DE EFETIVAÇÃO DE PAGAMENTO & ANEXOS ====================
+        let pendingPayExpenseContext = null; // { txId, onAfterConfirm }
+        let tempFormTxAttachments = [];
+        let tempPayModalAttachments = [];
+        let activeAttachPickerTarget = 'form'; // 'form' | 'det' | 'payModal'
+
         function setDetailTxPaid(paidState) {
             if (!activeDetailTxId) return;
             const tx = appState.transactions.find(t => t.id === activeDetailTxId);
             if (!tx || !!tx.paid === !!paidState) return;
+
+            if (paidState && tx.type === 'expense') {
+                openConfirmExpensePaymentModal(tx.id, () => {
+                    openTxDetailsModal(activeDetailTxId);
+                });
+                return;
+            }
+
             tx.paid = !!paidState;
+            if (!tx.paid) tx.paymentDate = '';
             saveState({ autoBackup: true });
             refreshAll();
-            syncOpenStackedModals();
             syncOpenStackedModals();
             openTxDetailsModal(activeDetailTxId);
-            toast(tx.paid ? 'Conta quitada!' : 'Conta marcada como em aberto!');
+            toast(tx.paid ? 'Lançamento efetivado!' : 'Marcado como em aberto!');
         }
 
-        function toggleTxPaid(id) {
+        function toggleTxPaid(id, onAfterConfirm = null) {
             const tx = appState.transactions.find(t => t.id === id);
             if (!tx) return;
+
+            if (!tx.paid && tx.type === 'expense') {
+                openConfirmExpensePaymentModal(tx.id, onAfterConfirm);
+                return;
+            }
+
             tx.paid = !tx.paid;
+            if (!tx.paid) tx.paymentDate = '';
             saveState({ autoBackup: true });
             refreshAll();
+            syncOpenStackedModals();
+            if (typeof onAfterConfirm === 'function') onAfterConfirm();
             toast(tx.paid ? 'Marcado como Quitado!' : 'Reaberto!');
+        }
+
+        function openConfirmExpensePaymentModal(txId, onAfterConfirm = null) {
+            const tx = appState.transactions.find(t => t.id === txId);
+            if (!tx) return;
+            pendingPayExpenseContext = { txId, onAfterConfirm };
+
+            document.getElementById('payModalExpenseTitle').textContent = tx.description || 'Despesa';
+            const origVal = Number(tx.originalAmount ?? tx.amount) || 0;
+            const chargesVal = Number(tx.interestPenalty) || 0;
+            document.getElementById('payModalAmountInput').value = origVal > 0 ? origVal.toFixed(2) : '';
+            document.getElementById('payModalChargesInput').value = chargesVal > 0 ? chargesVal.toFixed(2) : '';
+            updatePayModalTotalPreview();
+
+            const now = new Date();
+            const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            setTxDateFieldValue('payModalDateInput', tx.paymentDate || todayIso);
+
+            const initialCardId = tx.cardId || appState.creditCards[0]?.id || '';
+            document.getElementById('payModalCardInput').value = initialCardId;
+            syncPayModalCardLabel();
+            setPayModalMethod(tx.paymentMethod || 'bank');
+
+            tempPayModalAttachments = Array.isArray(tx.attachments) ? JSON.parse(JSON.stringify(tx.attachments)) : [];
+            renderPayModalAttachmentsList();
+
+            openModal('modalConfirmExpensePayment');
+        }
+
+        function updatePayModalTotalPreview() {
+            const val = parseFloat(document.getElementById('payModalAmountInput')?.value) || 0;
+            const chg = parseFloat(document.getElementById('payModalChargesInput')?.value) || 0;
+            const el = document.getElementById('payModalTotalPreview');
+            if (el) el.textContent = fmtBRL(val + chg);
+        }
+
+        function syncPayModalCardLabel() {
+            const cid = document.getElementById('payModalCardInput')?.value;
+            const card = appState.creditCards.find(c => c.id === cid) || appState.creditCards[0];
+            if (card && !cid) document.getElementById('payModalCardInput').value = card.id;
+            const lbl = document.getElementById('lblPayModalCard');
+            if (lbl) lbl.textContent = card ? card.name : 'Nenhum cartão cadastrado';
+        }
+
+        function setPayModalMethod(method) {
+            document.getElementById('payModalMethodInput').value = method;
+            const btns = {
+                bank: 'btnPayModalBank',
+                card: 'btnPayModalCard',
+                wallet: 'btnPayModalWallet'
+            };
+            Object.entries(btns).forEach(([k, id]) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.className = k === method
+                    ? 'py-2 rounded-lg bg-white dark:bg-emerald-600 theme-text dark:text-white font-extrabold shadow-sm transition-all'
+                    : 'py-2 rounded-lg text-slate-600 dark:text-slate-300 transition-all';
+            });
+            const cardBox = document.getElementById('payModalCardBox');
+            if (cardBox) {
+                cardBox.classList.toggle('hidden', method !== 'card');
+                if (method === 'card') syncPayModalCardLabel();
+            }
+        }
+
+        function handleConfirmExpensePaymentSubmit(e) {
+            e.preventDefault();
+            if (!pendingPayExpenseContext) return;
+            const tx = appState.transactions.find(t => t.id === pendingPayExpenseContext.txId);
+            if (!tx) {
+                closeModal('modalConfirmExpensePayment');
+                return;
+            }
+
+            const orig = parseFloat(document.getElementById('payModalAmountInput').value) || 0;
+            const charges = parseFloat(document.getElementById('payModalChargesInput').value) || 0;
+            const payDate = document.getElementById('payModalDateInput').value;
+            const method = document.getElementById('payModalMethodInput').value || 'bank';
+            const cardId = method === 'card' ? (document.getElementById('payModalCardInput').value || appState.creditCards[0]?.id || null) : null;
+
+            if (method === 'card' && !cardId) {
+                toast('Cadastre um cartão de crédito antes de selecionar esta opção.');
+                return;
+            }
+
+            tx.originalAmount = orig;
+            tx.interestPenalty = charges;
+            tx.amount = orig + charges + (Number(tx.taxes) || 0);
+            tx.paymentDate = payDate;
+            tx.paymentMethod = method;
+            tx.cardId = cardId;
+            tx.attachments = tempPayModalAttachments;
+            tx.paid = true;
+
+            const cb = pendingPayExpenseContext.onAfterConfirm;
+            pendingPayExpenseContext = null;
+
+            closeModal('modalConfirmExpensePayment');
+            saveState({ autoBackup: true });
+            refreshAll();
+            syncOpenStackedModals();
+            if (typeof cb === 'function') cb();
+            toast('Despesa quitada com sucesso!');
+        }
+
+        // ==================== GERENCIAMENTO DE ANEXOS (FOTOS, CÂMERA E PDF) ====================
+        function triggerTxAttachmentPicker(target, mode) {
+            activeAttachPickerTarget = target || 'form';
+            const inpId = mode === 'camera' ? 'globalTxAttachCameraInput' : 'globalTxAttachFileInput';
+            const inp = document.getElementById(inpId);
+            if (!inp) return;
+            inp.value = '';
+            inp.click();
+        }
+
+        function compressImageFileToDataUrl(file, maxDim = 1280, quality = 0.76) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = ev => {
+                    const img = new Image();
+                    img.onload = () => {
+                        let w = img.width;
+                        let h = img.height;
+                        if (w > maxDim || h > maxDim) {
+                            if (w > h) {
+                                h = Math.round((h * maxDim) / w);
+                                w = maxDim;
+                            } else {
+                                w = Math.round((w * maxDim) / h);
+                                h = maxDim;
+                            }
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.onerror = () => resolve(ev.target.result);
+                    img.src = ev.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function readPdfFileToDataUrl(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = ev => resolve(ev.target.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function handleTxAttachmentFilesSelected(e) {
+            const files = Array.from(e.target?.files || []);
+            if (files.length === 0) return;
+
+            const newAttachments = [];
+            for (const file of files) {
+                const isPdf = file.type === 'application/pdf' || (file.name || '').toLowerCase().endsWith('.pdf');
+                const isImg = (file.type || '').startsWith('image/');
+                if (!isPdf && !isImg) {
+                    toast(`Formato não suportado: ${file.name}`);
+                    continue;
+                }
+                if (isPdf && file.size > 4.5 * 1024 * 1024) {
+                    toast(`PDF "${file.name}" excede 4,5 MB.`);
+                    continue;
+                }
+                try {
+                    const dataUrl = isImg
+                        ? await compressImageFileToDataUrl(file)
+                        : await readPdfFileToDataUrl(file);
+                    newAttachments.push({
+                        id: 'att_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                        name: file.name || (isPdf ? 'documento.pdf' : 'foto.jpg'),
+                        mimeType: isPdf ? 'application/pdf' : 'image/jpeg',
+                        size: dataUrl.length,
+                        dataUrl,
+                        createdAt: new Date().toISOString()
+                    });
+                } catch (err) {
+                    toast(`Erro ao ler arquivo ${file.name}`);
+                }
+            }
+
+            if (newAttachments.length === 0) return;
+
+            if (activeAttachPickerTarget === 'form') {
+                tempFormTxAttachments.push(...newAttachments);
+                renderFormTxAttachmentsPreview();
+            } else if (activeAttachPickerTarget === 'payModal') {
+                tempPayModalAttachments.push(...newAttachments);
+                renderPayModalAttachmentsList();
+            } else if (activeAttachPickerTarget === 'det' && activeDetailTxId) {
+                const tx = appState.transactions.find(t => t.id === activeDetailTxId);
+                if (tx) {
+                    if (!Array.isArray(tx.attachments)) tx.attachments = [];
+                    tx.attachments.push(...newAttachments);
+                    saveState({ autoBackup: true });
+                    renderDetailTxAttachments(tx);
+                }
+            }
+            toast(`${newAttachments.length} anexo(s) adicionado(s)!`);
+        }
+
+        function renderFormTxAttachmentsPreview() {
+            const box = document.getElementById('formTxAttachmentsPreview');
+            const badge = document.getElementById('formTxAttachBadge');
+            if (!box || !badge) return;
+
+            if (tempFormTxAttachments.length === 0) {
+                badge.classList.add('hidden');
+                box.classList.add('hidden');
+                box.innerHTML = '';
+                return;
+            }
+
+            badge.textContent = String(tempFormTxAttachments.length);
+            badge.classList.remove('hidden');
+            box.classList.remove('hidden');
+            box.innerHTML = tempFormTxAttachments.map((att, idx) => {
+                const isPdf = att.mimeType === 'application/pdf';
+                return `
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold shrink-0 max-w-[175px]">
+                        <button type="button" onclick="openAttachmentViewerByObj('form', ${idx})" class="flex items-center gap-1.5 min-w-0 truncate">
+                            <i class="fa-solid ${isPdf ? 'fa-file-pdf text-rose-500' : 'fa-image text-emerald-500'} shrink-0"></i>
+                            <span class="truncate">${att.name}</span>
+                        </button>
+                        <button type="button" onclick="removeTempFormAttachment(${idx})" class="text-slate-400 hover:text-rose-500 ml-0.5 shrink-0">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function removeTempFormAttachment(idx) {
+            tempFormTxAttachments.splice(idx, 1);
+            renderFormTxAttachmentsPreview();
+        }
+
+        function renderPayModalAttachmentsList() {
+            const listEl = document.getElementById('payModalAttachmentsList');
+            const cntEl = document.getElementById('payModalAttachCount');
+            if (!listEl || !cntEl) return;
+
+            cntEl.textContent = String(tempPayModalAttachments.length);
+            if (tempPayModalAttachments.length === 0) {
+                listEl.innerHTML = '<p class="text-[11px] text-slate-400">Nenhum comprovante anexado.</p>';
+                return;
+            }
+
+            listEl.innerHTML = tempPayModalAttachments.map((att, idx) => {
+                const isPdf = att.mimeType === 'application/pdf';
+                return `
+                    <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-xs">
+                        <button type="button" onclick="openAttachmentViewerByObj('payModal', ${idx})" class="flex items-center gap-2 min-w-0 flex-1 text-left">
+                            <i class="fa-solid ${isPdf ? 'fa-file-pdf text-rose-500' : 'fa-image text-emerald-500'} shrink-0"></i>
+                            <span class="font-bold truncate">${att.name}</span>
+                        </button>
+                        <button type="button" onclick="removePayModalAttachment(${idx})" class="text-rose-500 px-1.5 py-0.5 shrink-0">
+                            <i class="fa-solid fa-trash-can text-[11px]"></i>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function removePayModalAttachment(idx) {
+            tempPayModalAttachments.splice(idx, 1);
+            renderPayModalAttachmentsList();
+        }
+
+        function renderDetailTxAttachments(tx) {
+            const listEl = document.getElementById('detTxAttachmentsList');
+            const cntEl = document.getElementById('detTxAttachmentsCount');
+            if (!listEl || !cntEl) return;
+
+            const atts = Array.isArray(tx.attachments) ? tx.attachments : [];
+            cntEl.textContent = String(atts.length);
+
+            if (atts.length === 0) {
+                listEl.innerHTML = '<p class="text-[11px] text-slate-400">Nenhum arquivo ou foto anexado.</p>';
+                return;
+            }
+
+            listEl.innerHTML = atts.map((att, idx) => {
+                const isPdf = att.mimeType === 'application/pdf';
+                return `
+                    <div class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-700">
+                        <button type="button" onclick="openAttachmentViewerByObj('det', ${idx})" class="flex items-center gap-2 min-w-0 flex-1 text-left">
+                            <span class="w-7 h-7 rounded-lg ${isPdf ? 'bg-rose-500/15 text-rose-600' : 'bg-emerald-500/15 text-emerald-600'} flex items-center justify-center shrink-0">
+                                <i class="fa-solid ${isPdf ? 'fa-file-pdf' : 'fa-image'} text-xs"></i>
+                            </span>
+                            <span class="text-xs font-bold truncate">${att.name}</span>
+                        </button>
+                        <button type="button" onclick="removeDetailTxAttachment(${idx})" class="text-slate-400 hover:text-rose-600 px-1.5 py-1 shrink-0">
+                            <i class="fa-solid fa-trash-can text-xs"></i>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function removeDetailTxAttachment(idx) {
+            if (!activeDetailTxId) return;
+            const tx = appState.transactions.find(t => t.id === activeDetailTxId);
+            if (!tx || !Array.isArray(tx.attachments)) return;
+            tx.attachments.splice(idx, 1);
+            saveState({ autoBackup: true });
+            renderDetailTxAttachments(tx);
+            toast('Anexo removido.');
+        }
+
+        function openAttachmentViewerByObj(source, idx) {
+            let att = null;
+            if (source === 'form') att = tempFormTxAttachments[idx];
+            else if (source === 'payModal') att = tempPayModalAttachments[idx];
+            else if (source === 'det' && activeDetailTxId) {
+                const tx = appState.transactions.find(t => t.id === activeDetailTxId);
+                att = tx && Array.isArray(tx.attachments) ? tx.attachments[idx] : null;
+            }
+            if (!att || !att.dataUrl) return;
+
+            document.getElementById('attViewerTitle').textContent = att.name || 'Anexo';
+            const isPdf = att.mimeType === 'application/pdf';
+            document.getElementById('attViewerSub').textContent = isPdf ? 'Documento PDF' : 'Imagem / Foto';
+
+            const dlBtn = document.getElementById('btnAttViewerDownload');
+            if (dlBtn) {
+                dlBtn.href = att.dataUrl;
+                dlBtn.download = att.name || (isPdf ? 'comprovante.pdf' : 'comprovante.jpg');
+            }
+
+            const body = document.getElementById('attViewerBody');
+            if (isPdf) {
+                body.innerHTML = `<iframe src="${att.dataUrl}" class="w-full h-[55vh] rounded-xl border border-slate-200 dark:border-slate-800 bg-white"></iframe>`;
+            } else {
+                body.innerHTML = `<img src="${att.dataUrl}" alt="${att.name || 'Anexo'}" class="max-h-[58vh] w-auto rounded-xl shadow-md object-contain">`;
+            }
+            openModal('modalAttachmentViewer');
         }
 
         function deleteTxPrompt(id) {
@@ -6391,6 +6909,8 @@ function doGet(e) {
             document.getElementById('txInterestInput').value = '';
             document.getElementById('txTaxInput').value = '';
             document.getElementById('txNotesInput').value = '';
+            tempFormTxAttachments = [];
+            renderFormTxAttachmentsPreview();
             document.getElementById('txIsRefund').checked = false;
             document.getElementById('txPaidCheckbox').checked = false;
             document.getElementById('txRecurrenceSelect').value = 'none';
@@ -6428,6 +6948,8 @@ function doGet(e) {
             document.getElementById('txInterestInput').value = tx.interestPenalty || '';
             document.getElementById('txTaxInput').value = tx.taxes || '';
             document.getElementById('txNotesInput').value = tx.notes || '';
+            tempFormTxAttachments = Array.isArray(tx.attachments) ? JSON.parse(JSON.stringify(tx.attachments)) : [];
+            renderFormTxAttachmentsPreview();
             setTxDateFieldValue('txOpDateInput', tx.operationDate || tx.dueDate);
             setTxDateFieldValue('txDueDateInput', tx.dueDate);
             document.getElementById('txPaidCheckbox').checked = !!tx.paid;
@@ -6546,7 +7068,7 @@ function doGet(e) {
         function setTxDateFieldValue(inputId, isoStr) {
             const inp = document.getElementById(inputId);
             if (inp) inp.value = isoStr || '';
-            const lblId = inputId === 'txOpDateInput' ? 'lblTxOpDate' : (inputId === 'txDueDateInput' ? 'lblTxDueDate' : '');
+            const lblId = inputId === 'txOpDateInput' ? 'lblTxOpDate' : (inputId === 'txDueDateInput' ? 'lblTxDueDate' : (inputId === 'payModalDateInput' ? 'lblPayModalDate' : ''));
             if (lblId) {
                 const lbl = document.getElementById(lblId);
                 if (lbl) lbl.textContent = formatIsoDateLabel(isoStr);
@@ -6817,6 +7339,14 @@ function doGet(e) {
                 onSelect = val => {
                     document.getElementById('txCardSelect').value = val;
                     onTxCardChange();
+                };
+            } else if (kind === 'payModalCard') {
+                title = 'Cartão de Crédito';
+                currentVal = document.getElementById('payModalCardInput').value;
+                options = appState.creditCards.map(c => ({ value: c.id, label: c.name, color: c.color, icon: 'fa-credit-card' }));
+                onSelect = val => {
+                    document.getElementById('payModalCardInput').value = val;
+                    syncPayModalCardLabel();
                 };
             } else if (kind === 'formRecurrence') {
                 title = 'Repetição do Lançamento';
@@ -7097,7 +7627,8 @@ function doGet(e) {
                 paid: document.getElementById('txPaidCheckbox').checked,
                 isFixed: rec === 'fixed',
                 currentInstallment: rec === 'installment' ? (parseInt(document.getElementById('txCurInstInput').value) || 1) : 1,
-                totalInstallments: rec === 'installment' ? (parseInt(document.getElementById('txTotInstInput').value) || 2) : 1
+                totalInstallments: rec === 'installment' ? (parseInt(document.getElementById('txTotInstInput').value) || 2) : 1,
+                attachments: JSON.parse(JSON.stringify(tempFormTxAttachments || []))
             };
 
             if (id) {
