@@ -2246,12 +2246,12 @@
     <input type="file" id="globalTxAttachFileInput" accept="image/*,application/pdf,.pdf" multiple onchange="handleTxAttachmentFilesSelected(event)" class="hidden">
     <input type="file" id="globalTxAttachCameraInput" accept="image/*" capture="environment" onchange="handleTxAttachmentFilesSelected(event)" class="hidden">
 
-    <!-- ==================== MODAL: EFETIVAR PAGAMENTO DE DESPESA ==================== -->
+    <!-- ==================== MODAL: EFETIVAR PAGAMENTO / RECEBIMENTO ==================== -->
     <div id="modalConfirmExpensePayment" onclick="if(event.target===this) closeModal('modalConfirmExpensePayment')" class="modal-backdrop hidden z-[115]">
         <div class="modal-sheet max-w-sm">
             <div class="theme-gradient p-4 text-white flex items-center justify-between shrink-0">
                 <div class="min-w-0 pr-2">
-                    <h3 class="text-base font-extrabold truncate">Efetivar Pagamento</h3>
+                    <h3 id="payModalHeaderTitle" class="text-base font-extrabold truncate">Efetivar Pagamento</h3>
                     <p id="payModalExpenseTitle" class="text-xs text-white/85 truncate">Confirme os dados antes de quitar</p>
                 </div>
                 <button type="button" onclick="closeModal('modalConfirmExpensePayment')" class="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
@@ -2259,27 +2259,54 @@
                 </button>
             </div>
 
-            <form onsubmit="handleConfirmExpensePaymentSubmit(event)" class="p-4 space-y-3.5 overflow-y-auto flex-1">
+            <form onsubmit="handleConfirmExpensePaymentSubmit(event)" class="p-4 space-y-3 overflow-y-auto flex-1">
+                <!-- Resumo de Quitação Parcial / Saldo Restante -->
+                <div id="payModalPartialSummaryBox" class="hidden p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
+                    <div class="grid grid-cols-3 gap-1.5 text-center">
+                        <div class="p-1.5 rounded-xl bg-white dark:bg-slate-900/70">
+                            <span class="block text-[10px] font-bold text-slate-400">Valor Total</span>
+                            <strong id="payModalOrigTotalLbl" class="text-xs font-black">R$ 0,00</strong>
+                        </div>
+                        <div class="p-1.5 rounded-xl bg-emerald-500/10">
+                            <span id="payModalAlreadyDoneTitle" class="block text-[10px] font-bold text-emerald-600 dark:text-emerald-400">Já Pago</span>
+                            <strong id="payModalAlreadyDoneLbl" class="text-xs font-black text-emerald-600 dark:text-emerald-400">R$ 0,00</strong>
+                        </div>
+                        <div class="p-1.5 rounded-xl bg-amber-500/10">
+                            <span class="block text-[10px] font-bold text-amber-600 dark:text-amber-400">Restante</span>
+                            <strong id="payModalRemainingBeforeLbl" class="text-xs font-black text-amber-600 dark:text-amber-400">R$ 0,00</strong>
+                        </div>
+                    </div>
+                    <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                        <div id="payModalPartialBar" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                    <div class="flex items-center justify-between pt-0.5">
+                        <span id="payModalRemainingAfterText" class="text-[11px] font-bold text-amber-600 dark:text-amber-400">Após este lançamento faltará: R$ 0,00</span>
+                        <button type="button" onclick="fillPayModalFullRemaining()" class="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold active:scale-95">
+                            Quitar Restante
+                        </button>
+                    </div>
+                </div>
+
                 <div class="grid grid-cols-2 gap-2.5">
                     <div>
-                        <label for="payModalAmountInput" class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Valor (R$)</label>
+                        <label for="payModalAmountInput" id="payModalAmountLabel" class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Valor Pago (R$)</label>
                         <input type="number" step="0.01" min="0.01" id="payModalAmountInput" oninput="updatePayModalTotalPreview()" required placeholder="0,00" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-extrabold">
                     </div>
                     <div>
-                        <label for="payModalChargesInput" class="block text-xs font-bold text-rose-600 mb-1">Encargos / Juros (R$)</label>
+                        <label for="payModalChargesInput" id="payModalChargesLabel" class="block text-xs font-bold text-rose-600 mb-1">Encargos / Juros (R$)</label>
                         <input type="number" step="0.01" min="0" id="payModalChargesInput" oninput="updatePayModalTotalPreview()" placeholder="0,00" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-rose-600">
                     </div>
                 </div>
 
                 <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800 flex items-center justify-between text-xs">
-                    <span class="font-bold text-emerald-800 dark:text-emerald-300">Total Efetivado:</span>
+                    <span id="payModalTotalPreviewLabel" class="font-bold text-emerald-800 dark:text-emerald-300">Total Efetivado Agora:</span>
                     <strong id="payModalTotalPreview" class="text-base font-black text-emerald-700 dark:text-emerald-300">R$ 0,00</strong>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Data Pagamento</label>
+                    <label id="payModalDateLabel" class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Data Pagamento</label>
                     <input type="hidden" id="payModalDateInput" required>
-                    <button type="button" onclick="openAppDatePicker('payModalDateInput', 'Data de Pagamento')" class="pretty-select-trigger w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-extrabold flex items-center justify-between gap-2 text-left">
+                    <button type="button" id="btnPayModalDateTrigger" onclick="openAppDatePicker('payModalDateInput', 'Data de Pagamento')" class="pretty-select-trigger w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-extrabold flex items-center justify-between gap-2 text-left">
                         <span class="flex items-center gap-2 min-w-0">
                             <i class="fa-regular fa-calendar-check theme-text text-xs shrink-0"></i>
                             <span id="lblPayModalDate" class="truncate">--/--/----</span>
@@ -2289,10 +2316,10 @@
                 </div>
 
                 <div class="space-y-1.5">
-                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-300">Forma de Pagamento</label>
+                    <label id="payModalMethodLabel" class="block text-xs font-bold text-slate-600 dark:text-slate-300">Forma de Pagamento</label>
                     <input type="hidden" id="payModalMethodInput" value="bank">
                     <input type="hidden" id="payModalCardInput" value="">
-                    <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">
+                    <div id="payModalMethodGrid" class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">
                         <button type="button" id="btnPayModalBank" onclick="setPayModalMethod('bank')" class="py-2 rounded-lg bg-white dark:bg-slate-700 theme-text shadow-sm">Conta</button>
                         <button type="button" id="btnPayModalCard" onclick="setPayModalMethod('card')" class="py-2 rounded-lg text-slate-500">Cartão de Crédito</button>
                         <button type="button" id="btnPayModalWallet" onclick="setPayModalMethod('wallet')" class="py-2 rounded-lg text-slate-500">Carteira</button>
@@ -2307,7 +2334,7 @@
                     </button>
                 </div>
 
-                <!-- Anexar Comprovante no Pagamento -->
+                <!-- Anexar Comprovante -->
                 <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2">
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
@@ -2328,7 +2355,7 @@
                 <div class="pt-1 flex gap-2">
                     <button type="button" onclick="closeModal('modalConfirmExpensePayment')" class="flex-1 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs sm:text-sm font-bold">Cancelar</button>
                     <button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold shadow-sm flex items-center justify-center gap-1.5">
-                        <i class="fa-solid fa-circle-check"></i><span>Confirmar Quitação</span>
+                        <i class="fa-solid fa-circle-check"></i><span id="payModalSubmitBtnLabel">Confirmar Quitação</span>
                     </button>
                 </div>
             </form>
@@ -3214,7 +3241,7 @@ function doPost(e) {
 
   var st = ss.getSheetByName("Historico_Lancamentos" + suffix) || ss.insertSheet("Historico_Lancamentos" + suffix);
   st.clearContents();
-  var headers = ["ID", "Ano", "Mês", "Data Operação", "Vencimento", "Descrição", "Observações", "Tipo", "Forma Pagamento", "Categoria", "Subcategoria", "Valor Original", "Juros/Multas", "Impostos", "Valor Total", "Quitado", "CardId", "IsFixed", "FixedSeriesId", "IsRefund", "ParcelaAtual", "TotalParcelas", "DataPagamento", "AnexosJSON"];
+  var headers = ["ID", "Ano", "Mês", "Data Operação", "Vencimento", "Descrição", "Observações", "Tipo", "Forma Pagamento", "Categoria", "Subcategoria", "Valor Original", "Juros/Multas", "Impostos", "Valor Total", "Quitado", "CardId", "IsFixed", "FixedSeriesId", "IsRefund", "ParcelaAtual", "TotalParcelas", "DataPagamento", "AnexosJSON", "ValorEfetivado"];
   st.appendRow(headers);
 
   if (data.transactions && data.transactions.length > 0) {
@@ -3230,7 +3257,8 @@ function doPost(e) {
         t.fixedSeriesId || "", t.isRefund ? "Sim" : "Não",
         t.currentInstallment || 1, t.totalInstallments || 1,
         t.paymentDate ? "'" + t.paymentDate : "",
-        (Array.isArray(t.attachments) && t.attachments.length > 0) ? JSON.stringify(t.attachments) : ""
+        (Array.isArray(t.attachments) && t.attachments.length > 0) ? JSON.stringify(t.attachments) : "",
+        t.paid ? (Number(t.settledAmount ?? t.originalAmount ?? t.amount) || 0) : (Number(t.settledAmount) || 0)
       ];
     });
     st.getRange(2, 1, rows.length, headers.length).setValues(rows);
@@ -3320,7 +3348,8 @@ function doGet(e) {
         isFixed: String(r[17]).toLowerCase() === "sim", fixedSeriesId: String(r[18] || ""),
         isRefund: String(r[19]).toLowerCase() === "sim", currentInstallment: Number(r[20]) || 1, totalInstallments: Number(r[21]) || 1,
         paymentDate: String(r[22] || "").replace(/^'/, "").split("T")[0],
-        attachments: (function(rawAtt) { if (!rawAtt) return []; try { var p = JSON.parse(rawAtt); return Array.isArray(p) ? p : []; } catch(e) { return []; } })(r[23])
+        attachments: (function(rawAtt) { if (!rawAtt) return []; try { var p = JSON.parse(rawAtt); return Array.isArray(p) ? p : []; } catch(e) { return []; } })(r[23]),
+        settledAmount: (r[24] !== undefined && r[24] !== "") ? (Number(r[24]) || 0) : (String(r[15]).toLowerCase() === "sim" ? (Number(r[11]) || Number(r[14]) || 0) : 0)
       });
     }
   }
@@ -5442,8 +5471,9 @@ function doGet(e) {
                     cPaid++;
                     vPaid += amt;
                 } else {
+                    const openAmt = isTxPartial(t) ? getTxSettlementInfo(t).remaining : amt;
                     cPend++;
-                    vPend += amt;
+                    vPend += openAmt;
                     if (t.dueDate && t.dueDate.includes('-')) {
                         const [y, m, d] = t.dueDate.split('-').map(Number);
                         const dt = new Date(y, m - 1, d);
@@ -5794,7 +5824,7 @@ function doGet(e) {
         }
 
         // ==================== HISTÓRICO DE TRANSAÇÕES & SELETORES ESTILIZADOS ====================
-        const TX_STATUS_LABELS = { ALL: 'Todos Status', pending: 'Em Aberto', due_soon: 'A Vencer (3d)', overdue: 'Vencidas', paid: 'Quitados' };
+        const TX_STATUS_LABELS = { ALL: 'Todos Status', pending: 'Em Aberto', partial: 'Parciais', due_soon: 'A Vencer (3d)', overdue: 'Vencidas', paid: 'Quitados' };
         const TX_METHOD_LABELS = { ALL: 'Todas Formas', bank: 'Conta Corrente', card: 'Cartão de Crédito', wallet: 'Carteira' };
         const TX_RECURRENCE_LABELS = { ALL: 'Todas Recorrências', fixed: 'Fixas', installment: 'Parceladas', variable: 'Variáveis' };
         const FORM_TRANSFER_LABELS = { bank_to_invest: 'Conta Corrente → Investimentos (Aporte)', invest_to_bank: 'Investimentos → Conta Corrente (Resgate)' };
@@ -5971,7 +6001,8 @@ function doGet(e) {
                 if (fSub !== 'ALL' && t.subcategoryId !== fSub) return false;
 
                 if (fStatus === 'paid' && !t.paid) return false;
-                if (fStatus === 'pending' && t.paid) return false;
+                if (fStatus === 'partial' && !isTxPartial(t)) return false;
+                if (fStatus === 'pending' && (t.paid || isTxPartial(t))) return false;
                 if (fStatus === 'due_soon' || fStatus === 'overdue') {
                     if (t.paid || !t.dueDate) return false;
                     const [y, m, d] = t.dueDate.split('-').map(Number);
@@ -6129,6 +6160,15 @@ function doGet(e) {
                 const dueFmt = t.dueDate ? t.dueDate.split('-').reverse().join('/') : '-';
                 const methodTxt = t.paymentMethod === 'wallet' ? 'Carteira' : 'Conta';
                 const valColorCls = t.type === 'investment' ? 'text-indigo-600' : (t.type === 'transfer' ? 'text-sky-600' : (isPos ? 'text-emerald-600' : 'text-rose-600'));
+                const partialInfo = getTxSettlementInfo(t);
+                const isPart = partialInfo.isPartial;
+
+                const statusBtnCls = t.paid
+                    ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                    : (isPart
+                        ? 'bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 border border-sky-300/70 dark:border-sky-700'
+                        : 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300');
+                const statusBtnLbl = t.paid ? 'Quitado' : (isPart ? 'Parcial' : 'Aberto');
 
                 return `
                     <div onclick="openTxDetailsModal('${t.id}')" class="app-card p-4 space-y-2.5 cursor-pointer active:scale-[0.99] ${t.paid ? 'opacity-45 bg-white/60 dark:bg-slate-900/50' : ''}">
@@ -6140,6 +6180,7 @@ function doGet(e) {
                                 <div class="min-w-0">
                                     <h4 class="text-sm sm:text-base font-extrabold truncate ${t.paid ? 'line-through text-slate-400' : ''}">${t.description}</h4>
                                     <p class="text-xs text-slate-500 dark:text-slate-400 truncate">${cat ? cat.name : 'Geral'}${sub ? ' › ' + sub.name : ''}</p>
+                                    ${isPart ? `<p class="text-[11px] font-bold text-sky-600 dark:text-sky-400 mt-0.5 truncate">${t.type === 'income' ? 'Recebido' : 'Pago'}: ${fmtBRL(partialInfo.settled)} • Falta: ${fmtBRL(partialInfo.remaining)}</p>` : ''}
                                 </div>
                             </div>
                             <div class="text-right shrink-0">
@@ -6159,8 +6200,8 @@ function doGet(e) {
                             </div>
 
                             <div class="flex items-center gap-2" onclick="event.stopPropagation()">
-                                <button type="button" onclick="toggleTxPaid('${t.id}')" class="px-3 py-1 rounded-lg font-bold ${t.paid ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300' : 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300'}">
-                                    ${t.paid ? 'Quitado' : 'Aberto'}
+                                <button type="button" onclick="toggleTxPaid('${t.id}')" class="px-3 py-1 rounded-lg font-bold ${statusBtnCls}">
+                                    ${statusBtnLbl}
                                 </button>
                                 <button type="button" onclick="openEditTxModal('${t.id}')" class="p-1.5 text-slate-400 hover:text-emerald-600 text-sm">
                                     <i class="fa-solid fa-pen-to-square"></i>
@@ -6216,11 +6257,19 @@ function doGet(e) {
 
             const badgeEl = document.getElementById('detTxStatusBadge');
             const sitEl = document.getElementById('detTxSituation');
+            const sInfo = getTxSettlementInfo(tx);
+            const isIncomeTx = tx.type === 'income';
+
             if (tx.paid) {
                 badgeEl.textContent = 'Efetivada';
                 badgeEl.className = 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300';
-                sitEl.textContent = 'Efetivada (Paga)';
+                sitEl.textContent = isIncomeTx ? 'Efetivada (Recebida)' : 'Efetivada (Paga)';
                 sitEl.className = 'font-extrabold mt-0.5 block text-emerald-600 dark:text-emerald-400';
+            } else if (sInfo.isPartial) {
+                badgeEl.textContent = 'Parcial';
+                badgeEl.className = 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300';
+                sitEl.textContent = `Parcial (${fmtBRL(sInfo.settled)} / Falta ${fmtBRL(sInfo.remaining)})`;
+                sitEl.className = 'font-extrabold mt-0.5 block text-sky-600 dark:text-sky-400';
             } else {
                 badgeEl.textContent = 'Pendente';
                 badgeEl.className = 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300';
@@ -6228,18 +6277,25 @@ function doGet(e) {
                 sitEl.className = 'font-extrabold mt-0.5 block text-amber-600 dark:text-amber-400';
             }
 
-            // Estilo do botão deslizante Pagar (estilo Situação de Vencimentos)
+            // Estilo do botão deslizante Pagar / Receber (estilo Situação de Vencimentos)
             const btnOpen = document.getElementById('btnDetPayOpen');
             const btnPaid = document.getElementById('btnDetPayPaid');
             const hintEl = document.getElementById('detTxPayHint');
+            btnOpen.innerHTML = `<i class="fa-regular fa-clock"></i>${sInfo.isPartial ? 'Parcial (Zerar)' : 'Em Aberto'}`;
+            btnPaid.innerHTML = `<i class="fa-solid fa-circle-check"></i>${isIncomeTx ? (sInfo.isPartial ? 'Receber Restante' : 'Receber / Quitado') : (sInfo.isPartial ? 'Pagar Restante' : 'Pagar / Quitado')}`;
+
             if (tx.paid) {
                 btnOpen.className = 'py-2.5 rounded-lg text-slate-500 transition-all flex items-center justify-center gap-1.5';
                 btnPaid.className = 'py-2.5 rounded-lg bg-emerald-600 text-white shadow-sm transition-all flex items-center justify-center gap-1.5';
-                hintEl.textContent = 'Conta quitada (toque à esquerda para reabrir)';
+                hintEl.textContent = isIncomeTx ? 'Recebimento quitado (toque à esquerda para reabrir)' : 'Conta quitada (toque à esquerda para reabrir)';
+            } else if (sInfo.isPartial) {
+                btnOpen.className = 'py-2.5 rounded-lg bg-white dark:bg-slate-700 text-sky-600 dark:text-sky-300 shadow-sm transition-all flex items-center justify-center gap-1.5';
+                btnPaid.className = 'py-2.5 rounded-lg text-emerald-600 dark:text-emerald-400 font-extrabold transition-all flex items-center justify-center gap-1.5';
+                hintEl.textContent = `Falta ${fmtBRL(sInfo.remaining)} • Toque à direita para quitar o restante`;
             } else {
                 btnOpen.className = 'py-2.5 rounded-lg bg-white dark:bg-slate-700 text-amber-600 dark:text-amber-300 shadow-sm transition-all flex items-center justify-center gap-1.5';
                 btnPaid.className = 'py-2.5 rounded-lg text-slate-500 transition-all flex items-center justify-center gap-1.5';
-                hintEl.textContent = 'Conta em aberto (toque à direita para quitar)';
+                hintEl.textContent = isIncomeTx ? 'Receita em aberto (toque à direita para receber)' : 'Conta em aberto (toque à direita para quitar)';
             }
 
             document.getElementById('detTxMethod').textContent = methodTxt;
@@ -6429,11 +6485,40 @@ function doGet(e) {
             }
         }
 
-        // ==================== MODAL DE EFETIVAÇÃO DE PAGAMENTO & ANEXOS ====================
-        let pendingPayExpenseContext = null; // { mode: 'expense' | 'card_invoice', txId?, cardId?, targetYear?, targetMonth?, onAfterConfirm? }
+        // ==================== MODAL DE EFETIVAÇÃO DE PAGAMENTO / RECEBIMENTO & ANEXOS ====================
+        let pendingPayExpenseContext = null; // { mode: 'expense' | 'income' | 'card_invoice', txId?, cardId?, targetYear?, targetMonth?, onAfterConfirm? }
         let tempFormTxAttachments = [];
         let tempPayModalAttachments = [];
         let activeAttachPickerTarget = 'form'; // 'form' | 'det' | 'payModal'
+
+        function getTxTargetBaseAmount(tx) {
+            return Math.max(0, Number(tx.originalAmount ?? tx.amount) || 0);
+        }
+
+        function getTxSettledAmount(tx) {
+            const base = getTxTargetBaseAmount(tx);
+            if (tx.paid) {
+                const s = Number(tx.settledAmount);
+                return (!isNaN(s) && s > 0) ? s : base;
+            }
+            const s = Number(tx.settledAmount) || 0;
+            return Math.max(0, Math.min(base, s));
+        }
+
+        function isTxPartial(tx) {
+            if (!tx || tx.paid) return false;
+            const base = getTxTargetBaseAmount(tx);
+            const settled = getTxSettledAmount(tx);
+            return settled > 0.009 && settled < (base - 0.009);
+        }
+
+        function getTxSettlementInfo(tx) {
+            const base = getTxTargetBaseAmount(tx);
+            const settled = getTxSettledAmount(tx);
+            const remaining = tx.paid ? 0 : Math.max(0, Number((base - settled).toFixed(2)));
+            const isPartial = !tx.paid && settled > 0.009 && remaining > 0.009;
+            return { base, settled, remaining, isPartial };
+        }
 
         function animateModalSheetResize(modalId, mutatorFn) {
             const modal = document.getElementById(modalId);
@@ -6459,17 +6544,25 @@ function doGet(e) {
         function setDetailTxPaid(paidState) {
             if (!activeDetailTxId) return;
             const tx = appState.transactions.find(t => t.id === activeDetailTxId);
-            if (!tx || !!tx.paid === !!paidState) return;
+            if (!tx) return;
 
-            if (paidState && tx.type === 'expense') {
-                openConfirmExpensePaymentModal(tx.id, () => {
-                    openTxDetailsModal(activeDetailTxId);
-                });
-                return;
+            if (paidState) {
+                if (tx.paid) return;
+                if (tx.type === 'expense' || tx.type === 'income') {
+                    openConfirmSettlementModal(tx.id, () => {
+                        openTxDetailsModal(activeDetailTxId);
+                    });
+                    return;
+                }
             }
 
             tx.paid = !!paidState;
-            if (!tx.paid) tx.paymentDate = '';
+            if (!tx.paid) {
+                tx.paymentDate = '';
+                tx.settledAmount = 0;
+            } else {
+                tx.settledAmount = getTxTargetBaseAmount(tx);
+            }
             saveState({ autoBackup: true });
             refreshAll();
             syncOpenStackedModals();
@@ -6481,13 +6574,18 @@ function doGet(e) {
             const tx = appState.transactions.find(t => t.id === id);
             if (!tx) return;
 
-            if (!tx.paid && tx.type === 'expense') {
-                openConfirmExpensePaymentModal(tx.id, onAfterConfirm);
+            if (!tx.paid && (tx.type === 'expense' || tx.type === 'income')) {
+                openConfirmSettlementModal(tx.id, onAfterConfirm);
                 return;
             }
 
             tx.paid = !tx.paid;
-            if (!tx.paid) tx.paymentDate = '';
+            if (!tx.paid) {
+                tx.paymentDate = '';
+                tx.settledAmount = 0;
+            } else {
+                tx.settledAmount = getTxTargetBaseAmount(tx);
+            }
             saveState({ autoBackup: true });
             refreshAll();
             syncOpenStackedModals();
@@ -6495,16 +6593,58 @@ function doGet(e) {
             toast(tx.paid ? 'Marcado como Quitado!' : 'Reaberto!');
         }
 
+        function configureSettlementModalAppearance(isIncome) {
+            const titleEl = document.getElementById('payModalHeaderTitle');
+            const amtLbl = document.getElementById('payModalAmountLabel');
+            const chgLbl = document.getElementById('payModalChargesLabel');
+            const dateLbl = document.getElementById('payModalDateLabel');
+            const mthLbl = document.getElementById('payModalMethodLabel');
+            const alreadyTitle = document.getElementById('payModalAlreadyDoneTitle');
+            const cardBtn = document.getElementById('btnPayModalCard');
+            const mthGrid = document.getElementById('payModalMethodGrid');
+
+            if (titleEl) titleEl.textContent = isIncome ? 'Efetivar Recebimento' : 'Efetivar Pagamento';
+            if (amtLbl) amtLbl.textContent = isIncome ? 'Valor Recebido (R$)' : 'Valor Pago (R$)';
+            if (chgLbl) chgLbl.textContent = isIncome ? 'Acréscimos / Juros (R$)' : 'Encargos / Juros (R$)';
+            if (dateLbl) dateLbl.textContent = isIncome ? 'Data Recebimento' : 'Data Pagamento';
+            if (mthLbl) mthLbl.textContent = isIncome ? 'Forma de Recebimento' : 'Forma de Pagamento';
+            if (alreadyTitle) alreadyTitle.textContent = isIncome ? 'Já Recebido' : 'Já Pago';
+
+            // Receita entra em Conta ou Carteira (não usa Cartão de Crédito)
+            if (cardBtn && mthGrid) {
+                cardBtn.classList.toggle('hidden', isIncome);
+                mthGrid.className = isIncome
+                    ? 'grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold'
+                    : 'grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold';
+            }
+        }
+
         function openConfirmExpensePaymentModal(txId, onAfterConfirm = null) {
+            openConfirmSettlementModal(txId, onAfterConfirm);
+        }
+
+        function openConfirmSettlementModal(txId, onAfterConfirm = null) {
             const tx = appState.transactions.find(t => t.id === txId);
             if (!tx) return;
-            pendingPayExpenseContext = { mode: 'expense', txId, onAfterConfirm };
+            const isIncome = tx.type === 'income';
+            const info = getTxSettlementInfo(tx);
 
-            document.getElementById('payModalExpenseTitle').textContent = tx.description || 'Despesa';
-            const origVal = Number(tx.originalAmount ?? tx.amount) || 0;
-            const chargesVal = Number(tx.interestPenalty) || 0;
-            document.getElementById('payModalAmountInput').value = origVal > 0 ? origVal.toFixed(2) : '';
-            document.getElementById('payModalChargesInput').value = chargesVal > 0 ? chargesVal.toFixed(2) : '';
+            pendingPayExpenseContext = {
+                mode: isIncome ? 'income' : 'expense',
+                txId,
+                targetBaseAmount: info.base,
+                alreadySettledAmount: info.settled,
+                remainingBeforeAmount: info.remaining,
+                onAfterConfirm
+            };
+
+            configureSettlementModalAppearance(isIncome);
+            document.getElementById('payModalExpenseTitle').textContent = tx.description || (isIncome ? 'Receita' : 'Despesa');
+
+            // Preenche por padrão com o saldo restante a receber/pagar
+            const defaultStepVal = info.remaining > 0 ? info.remaining : info.base;
+            document.getElementById('payModalAmountInput').value = defaultStepVal > 0 ? defaultStepVal.toFixed(2) : '';
+            document.getElementById('payModalChargesInput').value = '';
             updatePayModalTotalPreview();
 
             const now = new Date();
@@ -6514,7 +6654,8 @@ function doGet(e) {
             const initialCardId = tx.cardId || appState.creditCards[0]?.id || '';
             document.getElementById('payModalCardInput').value = initialCardId;
             syncPayModalCardLabel();
-            setPayModalMethod(tx.paymentMethod || 'bank', false);
+            const safeMethod = (isIncome && tx.paymentMethod === 'card') ? 'bank' : (tx.paymentMethod || 'bank');
+            setPayModalMethod(safeMethod, false);
 
             tempPayModalAttachments = Array.isArray(tx.attachments) ? JSON.parse(JSON.stringify(tx.attachments)) : [];
             renderPayModalAttachmentsList();
@@ -6555,9 +6696,13 @@ function doGet(e) {
                 cardId,
                 targetYear,
                 targetMonth,
+                targetBaseAmount: netPending,
+                alreadySettledAmount: 0,
+                remainingBeforeAmount: netPending,
                 onAfterConfirm
             };
 
+            configureSettlementModalAppearance(false);
             const periodLabel = targetMonth === 'ALL' ? `Ano ${targetYear}` : `${MONTHS[Number(targetMonth)]}/${targetYear}`;
             document.getElementById('payModalExpenseTitle').textContent = `Fatura • ${card.name} (${periodLabel})`;
             document.getElementById('payModalAmountInput').value = netPending.toFixed(2);
@@ -6579,11 +6724,62 @@ function doGet(e) {
             openModal('modalConfirmExpensePayment');
         }
 
+        function fillPayModalFullRemaining() {
+            if (!pendingPayExpenseContext) return;
+            const rem = Number(pendingPayExpenseContext.remainingBeforeAmount) || 0;
+            if (rem > 0) {
+                document.getElementById('payModalAmountInput').value = rem.toFixed(2);
+                updatePayModalTotalPreview();
+            }
+        }
+
         function updatePayModalTotalPreview() {
             const val = parseFloat(document.getElementById('payModalAmountInput')?.value) || 0;
             const chg = parseFloat(document.getElementById('payModalChargesInput')?.value) || 0;
             const el = document.getElementById('payModalTotalPreview');
             if (el) el.textContent = fmtBRL(val + chg);
+
+            const summaryBox = document.getElementById('payModalPartialSummaryBox');
+            const submitLbl = document.getElementById('payModalSubmitBtnLabel');
+            if (!pendingPayExpenseContext || !summaryBox) return;
+
+            const isSingleTx = pendingPayExpenseContext.mode === 'expense' || pendingPayExpenseContext.mode === 'income';
+            const totalBase = Number(pendingPayExpenseContext.targetBaseAmount) || 0;
+            const already = Number(pendingPayExpenseContext.alreadySettledAmount) || 0;
+            const remBefore = Number(pendingPayExpenseContext.remainingBeforeAmount) || totalBase;
+            const newTotalSettled = Math.min(totalBase, already + val);
+            const remAfter = Math.max(0, Number((totalBase - newTotalSettled).toFixed(2)));
+            const isPartialResult = isSingleTx && val > 0 && remAfter > 0.009;
+
+            if (isSingleTx && (already > 0.009 || isPartialResult)) {
+                summaryBox.classList.remove('hidden');
+                document.getElementById('payModalOrigTotalLbl').textContent = fmtBRL(totalBase);
+                document.getElementById('payModalAlreadyDoneLbl').textContent = fmtBRL(already);
+                document.getElementById('payModalRemainingBeforeLbl').textContent = fmtBRL(remBefore);
+                const pct = totalBase > 0 ? Math.min(100, Math.round((newTotalSettled / totalBase) * 100)) : 0;
+                document.getElementById('payModalPartialBar').style.width = `${pct}%`;
+
+                const remTextEl = document.getElementById('payModalRemainingAfterText');
+                if (remAfter > 0.009) {
+                    remTextEl.textContent = `Faltará quitar depois: ${fmtBRL(remAfter)}`;
+                    remTextEl.className = 'text-[11px] font-extrabold text-amber-600 dark:text-amber-400';
+                } else {
+                    remTextEl.textContent = 'Valor total quitado (100%)!';
+                    remTextEl.className = 'text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400';
+                }
+            } else {
+                summaryBox.classList.add('hidden');
+            }
+
+            if (submitLbl) {
+                if (isPartialResult) {
+                    submitLbl.textContent = pendingPayExpenseContext.mode === 'income'
+                        ? 'Registrar Parcial'
+                        : 'Registrar Parcial';
+                } else {
+                    submitLbl.textContent = 'Confirmar Quitação';
+                }
+            }
         }
 
         function syncPayModalCardLabel() {
@@ -6608,10 +6804,13 @@ function doGet(e) {
                     el.className = k === method
                         ? 'py-2 rounded-lg bg-white dark:bg-emerald-600 theme-text dark:text-white font-extrabold shadow-sm transition-all'
                         : 'py-2 rounded-lg text-slate-600 dark:text-slate-300 transition-all';
+                    if (k === 'card' && pendingPayExpenseContext && pendingPayExpenseContext.mode === 'income') {
+                        el.classList.add('hidden');
+                    }
                 });
                 const cardBox = document.getElementById('payModalCardBox');
                 if (cardBox) {
-                    const showCard = method === 'card';
+                    const showCard = method === 'card' && (!pendingPayExpenseContext || pendingPayExpenseContext.mode !== 'income');
                     cardBox.classList.toggle('hidden', !showCard);
                     if (showCard) {
                         syncPayModalCardLabel();
@@ -6633,11 +6832,16 @@ function doGet(e) {
             e.preventDefault();
             if (!pendingPayExpenseContext) return;
 
-            const orig = parseFloat(document.getElementById('payModalAmountInput').value) || 0;
+            const enteredVal = parseFloat(document.getElementById('payModalAmountInput').value) || 0;
             const charges = parseFloat(document.getElementById('payModalChargesInput').value) || 0;
             const payDate = document.getElementById('payModalDateInput').value;
             const method = document.getElementById('payModalMethodInput').value || 'bank';
             const cardId = method === 'card' ? (document.getElementById('payModalCardInput').value || appState.creditCards[0]?.id || null) : null;
+
+            if (enteredVal <= 0) {
+                toast('Informe um valor válido.');
+                return;
+            }
 
             if (method === 'card' && !cardId) {
                 toast('Cadastre um cartão de crédito antes de selecionar esta opção.');
@@ -6645,9 +6849,9 @@ function doGet(e) {
             }
 
             const ctx = pendingPayExpenseContext;
-            pendingPayExpenseContext = null;
 
             if (ctx.mode === 'card_invoice') {
+                pendingPayExpenseContext = null;
                 const openTxs = appState.transactions.filter(t => {
                     const matchY = Number(t.year) === Number(ctx.targetYear);
                     const matchM = ctx.targetMonth === 'ALL' || String(t.month) === String(ctx.targetMonth);
@@ -6657,11 +6861,11 @@ function doGet(e) {
                 let cnt = 0;
                 openTxs.forEach(t => {
                     t.paid = true;
+                    t.settledAmount = getTxTargetBaseAmount(t);
                     t.paymentDate = payDate;
                     cnt++;
                 });
 
-                // Se houve encargos/juros informados no pagamento da fatura, registra lançamento de encargos na forma de pagamento escolhida
                 if (charges > 0) {
                     const cardObj = appState.creditCards.find(c => c.id === ctx.cardId);
                     const [py, pm] = (payDate || '').split('-').map(Number);
@@ -6674,6 +6878,7 @@ function doGet(e) {
                         interestPenalty: 0,
                         taxes: 0,
                         amount: charges,
+                        settledAmount: charges,
                         year: py || Number(ctx.targetYear),
                         month: pm ? (pm - 1) : (ctx.targetMonth === 'ALL' ? new Date().getMonth() : Number(ctx.targetMonth)),
                         operationDate: payDate,
@@ -6709,25 +6914,49 @@ function doGet(e) {
 
             const tx = appState.transactions.find(t => t.id === ctx.txId);
             if (!tx) {
+                pendingPayExpenseContext = null;
                 closeModal('modalConfirmExpensePayment');
                 return;
             }
 
-            tx.originalAmount = orig;
-            tx.interestPenalty = charges;
-            tx.amount = orig + charges + (Number(tx.taxes) || 0);
+            const totalBase = getTxTargetBaseAmount(tx);
+            const alreadySettled = getTxSettledAmount(tx);
+            const remainingBefore = Math.max(0, Number((totalBase - alreadySettled).toFixed(2)));
+
+            if (enteredVal > remainingBefore + 0.009) {
+                toast(`O valor informado (${fmtBRL(enteredVal)}) excede o saldo restante (${fmtBRL(remainingBefore)}).`);
+                return;
+            }
+
+            pendingPayExpenseContext = null;
+
+            const updatedSettled = Number((alreadySettled + enteredVal).toFixed(2));
+            const remainingAfter = Math.max(0, Number((totalBase - updatedSettled).toFixed(2)));
+            const isFullySettled = remainingAfter <= 0.009;
+
+            const prevCharges = Number(tx.interestPenalty) || 0;
+            tx.originalAmount = totalBase;
+            tx.interestPenalty = Number((prevCharges + charges).toFixed(2));
+            tx.amount = Number((totalBase + tx.interestPenalty + (Number(tx.taxes) || 0)).toFixed(2));
+            tx.settledAmount = isFullySettled ? totalBase : updatedSettled;
             tx.paymentDate = payDate;
             tx.paymentMethod = method;
-            tx.cardId = cardId;
+            tx.cardId = method === 'card' ? cardId : null;
             tx.attachments = tempPayModalAttachments;
-            tx.paid = true;
+            tx.paid = isFullySettled;
 
             closeModal('modalConfirmExpensePayment');
             saveState({ autoBackup: true });
             refreshAll();
             syncOpenStackedModals();
             if (typeof ctx.onAfterConfirm === 'function') ctx.onAfterConfirm();
-            toast('Despesa quitada com sucesso!');
+
+            const isIncome = tx.type === 'income';
+            if (isFullySettled) {
+                toast(isIncome ? 'Recebimento quitado com sucesso!' : 'Despesa quitada com sucesso!');
+            } else {
+                toast(`${isIncome ? 'Recebimento' : 'Pagamento'} parcial registrado! Falta ${fmtBRL(remainingAfter)}.`);
+            }
         }
 
         // ==================== GERENCIAMENTO DE ANEXOS (FOTOS, CÂMERA E PDF) ====================
@@ -9167,7 +9396,7 @@ function doGet(e) {
                                 </span>
                                 <div class="min-w-0">
                                     <strong class="block truncate ${t.paid ? 'line-through text-slate-400' : ''}">${t.description}</strong>
-                                    <span class="text-[11px] text-slate-400">${cat ? cat.name : 'Geral'}${extraInfo} • ${t.paid ? 'Quitado' : 'Em aberto'}</span>
+                                    <span class="text-[11px] text-slate-400">${cat ? cat.name : 'Geral'}${extraInfo} • ${t.paid ? 'Quitado' : (isTxPartial(t) ? 'Parcial (Falta ' + fmtBRL(getTxSettlementInfo(t).remaining) + ')' : 'Em aberto')}</span>
                                 </div>
                             </div>
                             <strong class="${isPos ? 'text-emerald-600' : 'text-rose-600'} shrink-0">${isPos ? '+ ' : '- '}${fmtBRL(t.amount)}</strong>
@@ -9352,7 +9581,7 @@ function doGet(e) {
                             </div>
                             <div class="text-right shrink-0">
                                 <strong class="block text-xs sm:text-sm font-black ${t.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">${fmtBRL(t.amount)}</strong>
-                                <span class="text-[10px] font-bold ${t.paid ? 'text-emerald-600' : 'text-amber-600'}">${t.paid ? 'Quitado' : 'Aberto'}</span>
+                                <span class="text-[10px] font-bold ${t.paid ? 'text-emerald-600' : (isTxPartial(t) ? 'text-sky-600' : 'text-amber-600')}">${t.paid ? 'Quitado' : (isTxPartial(t) ? 'Parcial' : 'Aberto')}</span>
                             </div>
                         </div>
                     `;
