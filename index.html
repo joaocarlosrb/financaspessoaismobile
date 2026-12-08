@@ -882,32 +882,29 @@
                 </div>
                 <div class="min-w-0">
                     <span class="block text-[11px] font-bold text-slate-400 leading-none">Orçamento</span>
-                    <span id="headerProfileName" class="block text-sm font-extrabold truncate max-w-[115px] sm:max-w-[180px] mt-0.5">João Carlos</span>
+                    <span id="headerProfileName" class="block text-sm font-extrabold truncate max-w-[110px] sm:max-w-[180px] mt-0.5">João Carlos</span>
                 </div>
             </button>
 
-            <!-- Seletor Estilizado Mês/Ano -->
-            <div class="flex items-center gap-1.5">
+            <!-- Seletor de Mês com Setas Esquerda / Direita e Retorno ao Mês Atual -->
+            <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-1 shadow-sm">
                 <input type="hidden" id="globalMonthSelect" value="0">
                 <input type="hidden" id="globalYearSelect" value="2026">
-                <button type="button" onclick="openOptionPicker('globalMonth')" class="pretty-filter-btn px-2.5 py-1.5">
-                    <i class="fa-regular fa-calendar text-[11px] theme-text"></i>
-                    <span id="globalMonthLabel">Jan</span>
-                    <i class="fa-solid fa-chevron-down text-[9px] opacity-60"></i>
+                <button type="button" onclick="shiftGlobalPeriod(-1)" aria-label="Mês anterior" class="w-7 h-7 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 active:scale-90 transition-all">
+                    <i class="fa-solid fa-chevron-left text-[11px]"></i>
                 </button>
-                <button type="button" onclick="openOptionPicker('globalYear')" class="pretty-filter-btn px-2.5 py-1.5">
-                    <span id="globalYearLabel">2026</span>
-                    <i class="fa-solid fa-chevron-down text-[9px] opacity-60"></i>
+                <button type="button" id="btnGlobalPeriodCenter" onclick="resetToCurrentMonth()" title="Toque para voltar ao mês atual" class="px-2 py-1 rounded-xl text-xs font-extrabold text-slate-800 dark:text-slate-100 hover:bg-white/80 dark:hover:bg-slate-700/80 active:scale-95 transition-all min-w-[92px] text-center truncate">
+                    <span id="globalPeriodLabel">Dezembro/26</span>
+                </button>
+                <button type="button" onclick="shiftGlobalPeriod(1)" aria-label="Próximo mês" class="w-7 h-7 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 active:scale-90 transition-all">
+                    <i class="fa-solid fa-chevron-right text-[11px]"></i>
                 </button>
             </div>
 
-            <!-- Privacidade & Tema -->
-            <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" onclick="togglePrivacy()" aria-label="Ocultar valores" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300">
+            <!-- Privacidade -->
+            <div class="flex items-center shrink-0">
+                <button type="button" onclick="togglePrivacy()" aria-label="Ocultar valores" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 active:scale-95 transition-transform">
                     <i id="privacyIcon" class="fa-regular fa-eye text-sm"></i>
-                </button>
-                <button type="button" onclick="toggleDarkMode()" aria-label="Alternar tema" title="Alternar Modo Claro / Escuro" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-amber-500 dark:text-amber-400 active:scale-95 transition-transform">
-                    <i id="headerDarkModeIcon" class="fa-solid fa-moon text-sm"></i>
                 </button>
             </div>
         </div>
@@ -4479,10 +4476,63 @@ function doGet(e) {
 
         function syncPeriodLabels() {
             const mVal = String(appState.selectedMonth);
-            const mLbl = document.getElementById('globalMonthLabel');
-            const yLbl = document.getElementById('globalYearLabel');
-            if (mLbl) mLbl.textContent = mVal === 'ALL' ? 'Todos' : MONTHS[Number(mVal)].slice(0, 3);
-            if (yLbl) yLbl.textContent = String(appState.selectedYear);
+            const yVal = Number(appState.selectedYear);
+            const periodLbl = document.getElementById('globalPeriodLabel');
+            const centerBtn = document.getElementById('btnGlobalPeriodCenter');
+            const now = new Date();
+            const isCurrent = mVal !== 'ALL' && Number(mVal) === now.getMonth() && yVal === now.getFullYear();
+
+            if (periodLbl) {
+                const shortYear = String(yVal).slice(-2);
+                periodLbl.textContent = mVal === 'ALL'
+                    ? `Ano ${yVal}`
+                    : `${MONTHS[Number(mVal)]}/${shortYear}`;
+            }
+            if (centerBtn) {
+                centerBtn.classList.toggle('theme-text', !isCurrent);
+                centerBtn.title = isCurrent
+                    ? 'Mês atual selecionado'
+                    : 'Toque para voltar ao mês atual';
+            }
+        }
+
+        function shiftGlobalPeriod(dir) {
+            let y = Number(appState.selectedYear) || new Date().getFullYear();
+            let m = appState.selectedMonth === 'ALL'
+                ? new Date().getMonth()
+                : Number(appState.selectedMonth);
+
+            m += dir;
+            if (m > 11) {
+                m = 0;
+                y++;
+            } else if (m < 0) {
+                m = 11;
+                y--;
+            }
+
+            const monthInp = document.getElementById('globalMonthSelect');
+            const yearInp = document.getElementById('globalYearSelect');
+            if (monthInp) monthInp.value = String(m);
+            if (yearInp) yearInp.value = String(y);
+            changePeriod();
+        }
+
+        function resetToCurrentMonth() {
+            const now = new Date();
+            const curM = String(now.getMonth());
+            const curY = now.getFullYear();
+
+            if (String(appState.selectedMonth) === curM && Number(appState.selectedYear) === curY) {
+                return;
+            }
+
+            const monthInp = document.getElementById('globalMonthSelect');
+            const yearInp = document.getElementById('globalYearSelect');
+            if (monthInp) monthInp.value = curM;
+            if (yearInp) yearInp.value = String(curY);
+            changePeriod();
+            toast(`Retornou para ${MONTHS[now.getMonth()]}/${curY}`);
         }
 
         function changePeriod() {
