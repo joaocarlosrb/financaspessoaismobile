@@ -764,6 +764,10 @@
                         <i id="btnAuthLoginIcon" class="fa-solid fa-right-to-bracket"></i>
                         <span id="btnAuthLoginText">Entrar no Sistema</span>
                     </button>
+                    <button type="button" id="btnAuthBiometricLogin" onclick="handleBiometricLogin()" class="hidden w-full py-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border-2 border-emerald-500/50 text-emerald-700 dark:text-emerald-300 text-sm font-extrabold shadow-sm flex items-center justify-center gap-2 active:scale-[0.99] transition-transform">
+                        <i id="btnAuthBiometricIcon" class="fa-solid fa-fingerprint text-lg"></i>
+                        <span id="btnAuthBiometricText">Entrar com Digital</span>
+                    </button>
                     <div class="grid grid-cols-2 gap-2">
                         <button type="button" onclick="openAppsScriptModal()" class="py-2.5 px-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold flex items-center justify-center gap-1.5">
                             <i class="fa-solid fa-link theme-text"></i>
@@ -2839,6 +2843,26 @@
                     <input type="text" id="cfgUserProfileRecovery" placeholder="Ex: Nome do pet, cidade natal..." class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold">
                 </div>
 
+                <div id="profileBiometricBox" class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-base shrink-0">
+                                <i class="fa-solid fa-fingerprint"></i>
+                            </span>
+                            <div class="min-w-0">
+                                <strong class="block text-xs font-extrabold truncate">Acesso por Digital (Biometria)</strong>
+                                <span id="profileBiometricStatusText" class="block text-[11px] text-slate-500 dark:text-slate-400 truncate">Não ativada neste aparelho</span>
+                            </div>
+                        </div>
+                        <button type="button" id="btnToggleBiometricRegister" onclick="handleToggleBiometricRegistration()" class="px-3 py-2 rounded-xl theme-btn text-xs font-extrabold shrink-0">
+                            Ativar Digital
+                        </button>
+                    </div>
+                    <p id="profileBiometricHintText" class="text-[11px] text-slate-400 leading-snug">
+                        Permite entrar rapidamente usando a impressão digital ou Face ID deste celular (requer acesso via HTTPS ou localhost).
+                    </p>
+                </div>
+
                 <div>
                     <label class="block text-xs font-bold mb-1.5">Selecione um Ícone</label>
                     <div id="userProfileIconsGrid" class="grid grid-cols-6 gap-1.5 max-h-40 overflow-y-auto p-1"></div>
@@ -3596,6 +3620,269 @@ function doGet(e) {
             }
         }
 
+        // ==================== AUTENTICAÇÃO BIOMÉTRICA (DIGITAL / WEBAUTHN) ====================
+        const BIOMETRIC_CRED_STORAGE_KEY = 'orcamento_biometric_creds_v1';
+
+        function getBiometricCredentialsMap() {
+            try {
+                const raw = localStorage.getItem(BIOMETRIC_CRED_STORAGE_KEY);
+                const parsed = raw ? JSON.parse(raw) : {};
+                return (parsed && typeof parsed === 'object') ? parsed : {};
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function saveBiometricCredentialsMap(map) {
+            try {
+                localStorage.setItem(BIOMETRIC_CRED_STORAGE_KEY, JSON.stringify(map || {}));
+            } catch (e) {}
+        }
+
+        function bufferToBase64Url(buf) {
+            const bytes = new Uint8Array(buf);
+            let binary = '';
+            for (let i = 0; i < bytes.byteLength; i++) {
+                binary += String.fromCharCode(bytes[i]);
+            }
+            return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        function base64UrlToBuffer(b64url) {
+            const b64 = String(b64url || '').replace(/-/g, '+').replace(/_/g, '/');
+            const pad = b64.length % 4 ? '='.repeat(4 - (b64.length % 4)) : '';
+            const binary = atob(b64 + pad);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) {
+                bytes[i] = binary.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        function isWebAuthnContextSupported() {
+            return Boolean(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
+        }
+
+        async function isPlatformBiometricAvailable() {
+            if (!isWebAuthnContextSupported()) return false;
+            try {
+                if (typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === 'function') {
+                    return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+                }
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function getProfileForBiometricLogin() {
+            const typed = (document.getElementById('authUsernameInput')?.value || '').trim();
+            const map = getBiometricCredentialsMap();
+            if (typed) {
+                const matched = findProfileByLoginIdentifier(typed);
+                if (matched && map[matched.id]) return matched;
+            }
+            const active = getActiveProfileObj();
+            if (active && map[active.id]) return active;
+            const allProfiles = getProfiles();
+            return allProfiles.find(p => map[p.id]) || null;
+        }
+
+        async function updateBiometricLoginButtonVisibility() {
+            const btn = document.getElementById('btnAuthBiometricLogin');
+            const txt = document.getElementById('btnAuthBiometricText');
+            if (!btn) return;
+
+            const supported = await isPlatformBiometricAvailable();
+            if (!supported) {
+                btn.classList.add('hidden');
+                return;
+            }
+
+            const targetProf = getProfileForBiometricLogin();
+            if (targetProf) {
+                btn.classList.remove('hidden');
+                if (txt) txt.textContent = `Entrar com Digital (${targetProf.name})`;
+            } else {
+                btn.classList.add('hidden');
+            }
+        }
+
+        async function updateProfileModalBiometricUI() {
+            const statusEl = document.getElementById('profileBiometricStatusText');
+            const btnEl = document.getElementById('btnToggleBiometricRegister');
+            const hintEl = document.getElementById('profileBiometricHintText');
+            if (!statusEl || !btnEl) return;
+
+            const prof = getActiveProfileObj();
+            const map = getBiometricCredentialsMap();
+            const hasCred = Boolean(prof && map[prof.id]);
+
+            if (!window.isSecureContext) {
+                statusEl.textContent = 'Indisponível em arquivo local (file://)';
+                statusEl.className = 'block text-[11px] text-amber-600 dark:text-amber-400 font-bold truncate';
+                btnEl.textContent = 'Requer HTTPS';
+                btnEl.disabled = true;
+                btnEl.className = 'px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-400 text-xs font-bold shrink-0 cursor-not-allowed';
+                if (hintEl) {
+                    hintEl.textContent = 'Para usar a digital do celular, abra este arquivo através de um endereço seguro HTTPS (ex: GitHub Pages, Vercel) ou localhost.';
+                }
+                return;
+            }
+
+            const available = await isPlatformBiometricAvailable();
+            if (!available) {
+                statusEl.textContent = 'Sensor biométrico não detectado';
+                statusEl.className = 'block text-[11px] text-slate-400 truncate';
+                btnEl.textContent = 'Indisponível';
+                btnEl.disabled = true;
+                btnEl.className = 'px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-400 text-xs font-bold shrink-0 cursor-not-allowed';
+                return;
+            }
+
+            btnEl.disabled = false;
+            if (hasCred) {
+                statusEl.textContent = 'Ativada neste aparelho ✓';
+                statusEl.className = 'block text-[11px] text-emerald-600 dark:text-emerald-400 font-bold truncate';
+                btnEl.textContent = 'Desativar';
+                btnEl.className = 'px-3 py-2 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 text-xs font-extrabold shrink-0';
+            } else {
+                statusEl.textContent = 'Não ativada neste aparelho';
+                statusEl.className = 'block text-[11px] text-slate-500 dark:text-slate-400 truncate';
+                btnEl.textContent = 'Ativar Digital';
+                btnEl.className = 'px-3 py-2 rounded-xl theme-btn text-xs font-extrabold shrink-0';
+            }
+        }
+
+        async function handleToggleBiometricRegistration() {
+            const prof = getActiveProfileObj();
+            if (!prof) return;
+            const map = getBiometricCredentialsMap();
+
+            if (map[prof.id]) {
+                delete map[prof.id];
+                saveBiometricCredentialsMap(map);
+                await updateProfileModalBiometricUI();
+                updateBiometricLoginButtonVisibility();
+                toast('Acesso por digital desativado neste aparelho.');
+                return;
+            }
+
+            if (!isWebAuthnContextSupported()) {
+                toast('A biometria exige acesso via HTTPS ou localhost.');
+                return;
+            }
+
+            try {
+                const challenge = new Uint8Array(32);
+                window.crypto.getRandomValues(challenge);
+                const userIdBytes = new TextEncoder().encode(String(prof.id || 'default'));
+                const userLabel = (prof.username || prof.name || 'usuario').trim();
+
+                const credential = await navigator.credentials.create({
+                    publicKey: {
+                        challenge,
+                        rp: {
+                            name: 'Orçamento Pessoal Mobile'
+                        },
+                        user: {
+                            id: userIdBytes,
+                            name: userLabel,
+                            displayName: prof.name || userLabel
+                        },
+                        pubKeyCredParams: [
+                            { type: 'public-key', alg: -7 },
+                            { type: 'public-key', alg: -257 }
+                        ],
+                        authenticatorSelection: {
+                            authenticatorAttachment: 'platform',
+                            userVerification: 'required',
+                            residentKey: 'preferred'
+                        },
+                        timeout: 60000,
+                        attestation: 'none'
+                    }
+                });
+
+                if (credential && credential.rawId) {
+                    map[prof.id] = {
+                        credentialId: bufferToBase64Url(credential.rawId),
+                        createdAt: new Date().toISOString()
+                    };
+                    saveBiometricCredentialsMap(map);
+                    await updateProfileModalBiometricUI();
+                    updateBiometricLoginButtonVisibility();
+                    toast('Digital cadastrada com sucesso!');
+                }
+            } catch (err) {
+                console.warn('Erro ao cadastrar biometria:', err);
+                if (err && err.name === 'NotAllowedError') {
+                    toast('Leitura biométrica cancelada ou não autorizada.');
+                } else {
+                    toast('Não foi possível ativar a digital neste navegador.');
+                }
+            }
+        }
+
+        async function handleBiometricLogin() {
+            const errBox = document.getElementById('authLoginErrorBox');
+            const errText = document.getElementById('authLoginErrorText');
+            const bioBtn = document.getElementById('btnAuthBiometricLogin');
+            const bioIcon = document.getElementById('btnAuthBiometricIcon');
+
+            if (errBox) errBox.classList.add('hidden');
+            const targetProf = getProfileForBiometricLogin();
+            const map = getBiometricCredentialsMap();
+            const credEntry = targetProf ? map[targetProf.id] : null;
+
+            if (!targetProf || !credEntry || !credEntry.credentialId) {
+                if (errText) errText.textContent = 'Nenhuma digital cadastrada para este perfil neste aparelho.';
+                if (errBox) errBox.classList.remove('hidden');
+                return;
+            }
+
+            if (bioBtn) bioBtn.disabled = true;
+            if (bioIcon) bioIcon.className = 'fa-solid fa-spinner fa-spin text-base';
+
+            try {
+                const challenge = new Uint8Array(32);
+                window.crypto.getRandomValues(challenge);
+
+                const assertion = await navigator.credentials.get({
+                    publicKey: {
+                        challenge,
+                        allowCredentials: [
+                            {
+                                type: 'public-key',
+                                id: base64UrlToBuffer(credEntry.credentialId),
+                                transports: ['internal']
+                            }
+                        ],
+                        userVerification: 'required',
+                        timeout: 60000
+                    }
+                });
+
+                if (assertion) {
+                    if (appState.activeProfileId !== targetProf.id) {
+                        loadProfileData(targetProf.id);
+                    }
+                    await runPostLoginSyncFlow(targetProf);
+                }
+            } catch (err) {
+                console.warn('Falha na autenticação biométrica:', err);
+                if (errText) {
+                    errText.textContent = (err && err.name === 'NotAllowedError')
+                        ? 'Autenticação por digital cancelada. Tente novamente ou use sua senha.'
+                        : 'Falha ao validar a digital. Entre com seu usuário e senha.';
+                }
+                if (errBox) errBox.classList.remove('hidden');
+            } finally {
+                if (bioBtn) bioBtn.disabled = false;
+                if (bioIcon) bioIcon.className = 'fa-solid fa-fingerprint text-lg';
+            }
+        }
+
         function openUserProfileModal(isFirstAccessPrompt = false) {
             const currentProf = getActiveProfileObj();
             tempSelectedUserIcon = currentProf?.icon || 'fa-wallet';
@@ -3612,6 +3899,7 @@ function doGet(e) {
             if (noticeBox) noticeBox.classList.toggle('hidden', !isFirstAccessPrompt);
 
             renderUserProfileIconsGrid();
+            updateProfileModalBiometricUI();
             openModal('modalUserProfile');
             if (isFirstAccessPrompt && usernameInput) {
                 setTimeout(() => { usernameInput.focus(); usernameInput.select(); }, 90);
@@ -3808,6 +4096,7 @@ function doGet(e) {
                 if (pwdInput) pwdInput.placeholder = 'Digite sua senha...';
                 if (badge) badge.classList.add('hidden');
             }
+            updateBiometricLoginButtonVisibility();
         }
 
         function toggleAuthPasswordVisibility(inputId, iconId) {
