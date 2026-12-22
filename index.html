@@ -8853,20 +8853,28 @@ function doGet(e) {
             const curY = now.getFullYear();
             const curM = now.getMonth();
 
-            listEl.innerHTML = periods.map(({ year, month }) => {
-                const mName = MONTHS[month];
+            // Calcula todos os valores antes para montar a linha de tendência entre os cards
+            const periodStats = periods.map(({ year, month }) => {
                 const mTxs = cardTxs.filter(t => Number(t.year) === year && Number(t.month) === month);
-                let exp = 0, ref = 0, pend = 0;
+                let exp = 0, ref = 0, pend = 0, paid = 0;
                 mTxs.forEach(t => {
                     const amt = Number(t.amount) || 0;
                     if (t.type === 'expense') {
                         exp += amt;
-                        if (!t.paid) pend += amt;
+                        if (t.paid) paid += amt;
+                        else pend += amt;
                     } else if (t.isRefund) {
                         ref += amt;
                     }
                 });
                 const net = Math.max(0, exp - ref);
+                return { year, month, mTxs, net, pend, paid };
+            });
+
+            const maxNet = Math.max(...periodStats.map(s => s.net), 1);
+
+            const cardsHtml = periodStats.map(({ year, month, mTxs, net, pend }, idx) => {
+                const mName = MONTHS[month];
                 const isCurrentPeriod = year === curY && month === curM;
                 const isFutureYear = year > baseYear;
 
@@ -8876,9 +8884,23 @@ function doGet(e) {
                         ? '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300">Aberta</span>'
                         : '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">Quitada</span>');
 
+                // Coordenadas Y para a linha de tendência ligando o card anterior e o próximo (altura SVG = 26px)
+                const yCur = 21 - ((net / maxNet) * 16);
+                const prevNet = idx > 0 ? periodStats[idx - 1].net : net;
+                const nextNet = idx < periodStats.length - 1 ? periodStats[idx + 1].net : net;
+                const yLeft = (yCur + (21 - ((prevNet / maxNet) * 16))) / 2;
+                const yRight = (yCur + (21 - ((nextNet / maxNet) * 16))) / 2;
+
+                const segLeft = idx > 0 ? `<line x1="0" y1="${yLeft.toFixed(1)}" x2="50" y2="${yCur.toFixed(1)}" stroke="#8b5cf6" stroke-width="2.5" stroke-linecap="round"/>` : '';
+                const segRight = idx < periodStats.length - 1 ? `<line x1="50" y1="${yCur.toFixed(1)}" x2="100" y2="${yRight.toFixed(1)}" stroke="#8b5cf6" stroke-width="2.5" stroke-linecap="round"/>` : '';
+
+                const trendColor = idx > 0
+                    ? (net > prevNet ? '#ef4444' : (net < prevNet ? '#10b981' : '#8b5cf6'))
+                    : '#8b5cf6';
+
                 return `
                     <button type="button" onclick="onOverviewInvoiceCardClick('${cardId}', ${year}, ${month})"
-                        class="hist-carousel-card snap-start p-3 rounded-2xl border text-left flex flex-col justify-between gap-2.5 transition-transform active:scale-95 ${isCurrentPeriod
+                        class="hist-carousel-card snap-start p-3 rounded-2xl border text-left flex flex-col justify-between gap-2 transition-transform active:scale-95 ${isCurrentPeriod
                             ? 'border-purple-500 bg-purple-50/70 dark:bg-purple-950/35 ring-1 ring-inset ring-purple-500/40'
                             : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800'}">
                         <div class="space-y-1.5 min-w-0">
@@ -8892,28 +8914,41 @@ function doGet(e) {
                             </div>
                             <div class="min-w-0">
                                 <strong class="block text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white leading-tight truncate">${mName} / ${year}</strong>
+                                <span class="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">${mTxs.length} lançamento(s)</span>
                             </div>
                         </div>
-                        <strong class="block text-sm sm:text-base font-black ${net > 0 ? 'text-purple-700 dark:text-purple-300' : 'text-slate-400'} truncate">${fmtBRL(net)}</strong>
+
+                        <!-- Linha de tendência ligando os cards -->
+                        <div class="w-[calc(100%+24px)] -mx-3 h-[26px] pointer-events-none">
+                            <svg viewBox="0 0 100 26" preserveAspectRatio="none" class="w-full h-full overflow-visible">
+                                ${segLeft}
+                                ${segRight}
+                                <circle cx="50" cy="${yCur.toFixed(1)}" r="3.6" fill="${trendColor}" stroke="#ffffff" stroke-width="1.4" />
+                            </svg>
+                        </div>
+
+                        <div class="pt-2 border-t border-slate-200/80 dark:border-slate-700/80 min-w-0">
+                            <span class="block text-[10px] font-bold text-slate-400">Valor da Fatura</span>
+                            <strong class="block text-sm sm:text-base font-black mt-0.5 truncate ${net > 0 ? 'text-purple-700 dark:text-purple-300' : 'text-slate-400'}">${fmtBRL(net)}</strong>
+                            <span class="block text-[11px] font-bold theme-text mt-1">Ver fatura ›</span>
+                        </div>
                     </button>
                 `;
             }).join('');
 
-            if (rangeEl && periods.length > 0) {
-                const first = periods[0];
-                const last = periods[periods.length - 1];
-                rangeEl.textContent = `${MONTHS[first.month].slice(0, 3)}/${String(first.year).slice(-2)} → ${MONTHS[last.month].slice(0, 3)}/${String(last.year).slice(-2)}`;
+            listEl.innerHTML = cardsHtml;
+
+            if (rangeEl) {
+                rangeEl.textContent = maxFutureYear > baseYear ? `${baseYear} – ${maxFutureYear}` : `${baseYear}`;
             }
 
-            // Alinha inicialmente no mês atual/selecionado
+            // Posiciona exatamente no mês selecionado ou atual para exibir 2 cards inteiros sem cortes
+            const focusMonth = appState.selectedMonth !== 'ALL' ? Number(appState.selectedMonth) : curM;
             requestAnimationFrame(() => {
-                const targetM = appState.selectedMonth !== 'ALL' ? Number(appState.selectedMonth) : curM;
-                const targetIdx = periods.findIndex(p => p.year === baseYear && p.month === targetM);
-                if (targetIdx > 0) {
-                    const firstCard = listEl.querySelector('.hist-carousel-card');
-                    const step = firstCard ? (firstCard.offsetWidth + 10) : (listEl.clientWidth / 2);
-                    listEl.scrollLeft = targetIdx * step;
-                }
+                const firstCard = listEl.querySelector('.hist-carousel-card');
+                const step = firstCard ? (firstCard.offsetWidth + 10) : 165;
+                const alignedIdx = Math.min(Math.max(0, focusMonth), Math.max(0, periodStats.length - 2));
+                listEl.scrollLeft = alignedIdx * step;
             });
         }
 
