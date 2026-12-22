@@ -541,26 +541,17 @@
             }
         }
 
-        /* Transição suave ao fechar a mensagem de boas-vindas */
+        /* Transição suave e sem travamento ao fechar a mensagem de boas-vindas */
         #heroWelcomeBanner {
             overflow: hidden;
-            max-height: 460px;
             opacity: 1;
             transform: translateY(0) scale(1);
-            transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-                        transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-                        max-height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-                        margin 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-                        padding 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+            will-change: opacity, transform;
+            transition: opacity 0.22s ease-out, transform 0.22s ease-out;
         }
         #heroWelcomeBanner.banner-closing {
             opacity: 0;
-            transform: translateY(-10px) scale(0.97);
-            max-height: 0 !important;
-            padding-top: 0 !important;
-            padding-bottom: 0 !important;
-            margin-top: 0 !important;
-            margin-bottom: 0 !important;
+            transform: translateY(-8px) scale(0.97);
             pointer-events: none;
         }
 
@@ -943,7 +934,7 @@
         <section id="dashboardTopKpisSection" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <button type="button" onclick="goToFilteredTransactions({ type: 'income' })" class="app-card p-4 text-left active:scale-[0.98] transition-transform flex flex-col justify-between">
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs sm:text-sm font-extrabold text-slate-600 dark:text-slate-300">Receitas</span>
+                    <span class="text-sm sm:text-base font-extrabold text-slate-700 dark:text-slate-200">Receitas</span>
                     <span class="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-sm shrink-0">
                         <i class="fa-solid fa-arrow-trend-up"></i>
                     </span>
@@ -954,7 +945,7 @@
 
             <button type="button" onclick="goToFilteredTransactions({ type: 'expense' })" class="app-card p-4 text-left active:scale-[0.98] transition-transform flex flex-col justify-between">
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs sm:text-sm font-extrabold text-slate-600 dark:text-slate-300">Despesas</span>
+                    <span class="text-sm sm:text-base font-extrabold text-slate-700 dark:text-slate-200">Despesas</span>
                     <span class="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center text-sm shrink-0">
                         <i class="fa-solid fa-arrow-trend-down"></i>
                     </span>
@@ -965,7 +956,7 @@
 
             <button type="button" onclick="switchTab('accounts')" class="app-card p-4 text-left active:scale-[0.98] transition-transform flex flex-col justify-between">
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs sm:text-sm font-extrabold text-slate-600 dark:text-slate-300">Saldo</span>
+                    <span class="text-sm sm:text-base font-extrabold text-slate-700 dark:text-slate-200">Saldo</span>
                     <span class="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center text-sm shrink-0">
                         <i class="fa-solid fa-scale-balanced"></i>
                     </span>
@@ -976,7 +967,7 @@
 
             <button type="button" onclick="switchTab('investments')" class="app-card p-4 text-left active:scale-[0.98] transition-transform flex flex-col justify-between">
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs sm:text-sm font-extrabold text-slate-600 dark:text-slate-300">Patrimônio</span>
+                    <span class="text-sm sm:text-base font-extrabold text-slate-700 dark:text-slate-200">Patrimônio</span>
                     <span class="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-sm shrink-0">
                         <i class="fa-solid fa-vault"></i>
                     </span>
@@ -1022,7 +1013,7 @@
                 </div>
             </div>
 
-            <!-- Resumo Conta Bancária / Débito -->
+            <!-- Resumo Conta Bancária / Carteira -->
             <div class="app-card p-4 sm:p-5 space-y-3.5">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-3 min-w-0">
@@ -1030,40 +1021,65 @@
                             <i id="dashBankIcon" class="fa-solid fa-building-columns"></i>
                         </div>
                         <div class="min-w-0 flex flex-col justify-center">
-                            <span class="block text-xs text-slate-500 dark:text-slate-400 leading-tight">Conta Bancária</span>
+                            <span id="dashAccountKindLabel" class="block text-xs text-slate-500 dark:text-slate-400 leading-tight">Conta Bancária</span>
                             <h3 id="dashBankName" class="text-base font-extrabold truncate leading-snug">Minha Conta Bancária</h3>
                         </div>
                     </div>
-                    <button type="button" onclick="openBankAdjustModal()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold theme-text shrink-0">
+                    <button type="button" id="btnDashAdjustAccount" onclick="adjustActiveDashAccount()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold theme-text shrink-0">
                         <i class="fa-solid fa-sliders mr-1"></i>Ajustar Saldo
                     </button>
                 </div>
 
-                <div class="grid grid-cols-2 gap-2.5">
-                    <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70">
-                        <span class="text-xs font-bold text-slate-500 dark:text-slate-400 block">Saldo Anterior</span>
-                        <strong id="dashBankPrior" class="text-base sm:text-lg font-black mt-0.5 block">R$ 0,00</strong>
+                <!-- Seletor Conta Bancária / Carteira -->
+                <div class="relative grid grid-cols-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold select-none">
+                    <span id="dashAccountTogglePill" aria-hidden="true" class="absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-lg bg-white dark:bg-slate-700 shadow-sm transition-transform duration-200" style="transform: translateX(0%);"></span>
+                    <button type="button" id="btnDashAccBank" onclick="setDashAccountMode('bank')" class="relative z-10 px-3 py-1.5 rounded-lg theme-text transition-colors duration-200">
+                        <i class="fa-solid fa-building-columns mr-1.5"></i>Conta Bancária
+                    </button>
+                    <button type="button" id="btnDashAccWallet" onclick="setDashAccountMode('wallet')" class="relative z-10 px-3 py-1.5 rounded-lg text-slate-500 transition-colors duration-200">
+                        <i class="fa-solid fa-wallet mr-1.5"></i>Carteira
+                    </button>
+                </div>
+
+                <!-- Visão Conta Bancária -->
+                <div id="dashBankView" class="space-y-3.5">
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70">
+                            <span class="text-xs font-bold text-slate-500 dark:text-slate-400 block">Saldo Anterior</span>
+                            <strong id="dashBankPrior" class="text-base sm:text-lg font-black mt-0.5 block">R$ 0,00</strong>
+                        </div>
+                        <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30">
+                            <span class="text-xs font-bold text-emerald-700 dark:text-emerald-400 block">Entradas</span>
+                            <strong id="dashBankIncome" class="text-base sm:text-lg font-black text-emerald-700 dark:text-emerald-300 mt-0.5 block">+ R$ 0,00</strong>
+                        </div>
+                        <div class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30">
+                            <span class="text-xs font-bold text-rose-700 dark:text-rose-400 block">Saídas Débito</span>
+                            <strong id="dashBankExpense" class="text-base sm:text-lg font-black text-rose-700 dark:text-rose-300 mt-0.5 block">- R$ 0,00</strong>
+                        </div>
+                        <div class="p-3 rounded-xl bg-purple-50 dark:bg-purple-950/30">
+                            <span class="text-xs font-bold text-purple-700 dark:text-purple-400 block">Faturas Cartão</span>
+                            <strong id="dashBankCards" class="text-base sm:text-lg font-black text-purple-700 dark:text-purple-300 mt-0.5 block">- R$ 0,00</strong>
+                        </div>
                     </div>
-                    <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30">
-                        <span class="text-xs font-bold text-emerald-700 dark:text-emerald-400 block">Entradas</span>
-                        <strong id="dashBankIncome" class="text-base sm:text-lg font-black text-emerald-700 dark:text-emerald-300 mt-0.5 block">+ R$ 0,00</strong>
-                    </div>
-                    <div class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30">
-                        <span class="text-xs font-bold text-rose-700 dark:text-rose-400 block">Saídas Débito</span>
-                        <strong id="dashBankExpense" class="text-base sm:text-lg font-black text-rose-700 dark:text-rose-300 mt-0.5 block">- R$ 0,00</strong>
-                    </div>
-                    <div class="p-3 rounded-xl bg-purple-50 dark:bg-purple-950/30">
-                        <span class="text-xs font-bold text-purple-700 dark:text-purple-400 block">Faturas Cartão</span>
-                        <strong id="dashBankCards" class="text-base sm:text-lg font-black text-purple-700 dark:text-purple-300 mt-0.5 block">- R$ 0,00</strong>
+
+                    <div class="p-3.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white flex items-center justify-between gap-2">
+                        <div>
+                            <span class="text-xs sm:text-sm font-bold text-slate-200 block">Saldo Final Projetado</span>
+                            <span class="text-xs text-slate-400">Anterior + Entradas - Saídas</span>
+                        </div>
+                        <strong id="dashBankFinal" class="text-2xl sm:text-3xl font-black text-emerald-400 shrink-0">R$ 0,00</strong>
                     </div>
                 </div>
 
-                <div class="p-3.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white flex items-center justify-between gap-2">
-                    <div>
-                        <span class="text-xs sm:text-sm font-bold text-slate-200 block">Saldo Final Projetado</span>
-                        <span class="text-xs text-slate-400">Anterior + Entradas - Saídas</span>
+                <!-- Visão Carteira (mesmas informações de Contas / Carteira) -->
+                <div id="dashWalletView" class="hidden space-y-3">
+                    <div class="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 flex items-center justify-between gap-2">
+                        <span class="text-sm font-bold text-emerald-800 dark:text-emerald-300">Saldo Atual em Mãos:</span>
+                        <strong id="dashWalletFinal" class="text-xl sm:text-2xl font-black text-emerald-700 dark:text-emerald-300 shrink-0">R$ 0,00</strong>
                     </div>
-                    <strong id="dashBankFinal" class="text-2xl sm:text-3xl font-black text-emerald-400 shrink-0">R$ 0,00</strong>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">
+                        Dinheiro físico que transita mês a mês e soma ao Saldo líquido.
+                    </p>
                 </div>
             </div>
 
@@ -5110,7 +5126,7 @@ function doGet(e) {
             banner._hideTimer = setTimeout(() => {
                 banner.classList.add('hidden');
                 banner.classList.remove('banner-closing');
-            }, 310);
+            }, 220);
         }
 
         function showHeroWelcomeBanner() {
@@ -5491,18 +5507,17 @@ function doGet(e) {
 
             computeAiCoach();
 
-            // Conta Bancária
+            // Conta Bancária / Carteira
             const bank = calcBankSummary();
-            const cfg = appState.bankAccountConfig;
-            document.getElementById('dashBankName').textContent = cfg.name;
-            document.getElementById('dashBankIcon').className = `fa-solid ${cfg.icon}`;
-            document.getElementById('dashBankIconBox').style.backgroundColor = cfg.bg;
-            document.getElementById('dashBankIconBox').style.color = cfg.color;
+            const wallet = getEffectiveWallet();
             document.getElementById('dashBankPrior').textContent = fmtBRL(bank.prior);
             document.getElementById('dashBankIncome').textContent = `+ ${fmtBRL(bank.inc)}`;
             document.getElementById('dashBankExpense').textContent = `- ${fmtBRL(bank.exp)}`;
             document.getElementById('dashBankCards').textContent = `- ${fmtBRL(bank.cards)}`;
             document.getElementById('dashBankFinal').textContent = fmtBRL(bank.final);
+            const dashWalletEl = document.getElementById('dashWalletFinal');
+            if (dashWalletEl) dashWalletEl.textContent = fmtBRL(wallet);
+            renderDashAccountMode();
 
             renderDueStatus();
             renderDashCards();
@@ -5571,6 +5586,68 @@ function doGet(e) {
         function updateAiTipView() {
             document.getElementById('aiTipText').textContent = `💡 ${aiTips[aiTipIdx]}`;
             document.getElementById('aiTipCounter').textContent = `Dica ${aiTipIdx + 1}/${aiTips.length}`;
+        }
+
+        
+        function setDashAccountMode(mode) {
+            appState.dashAccountMode = mode === 'wallet' ? 'wallet' : 'bank';
+            renderDashAccountMode();
+        }
+
+        function adjustActiveDashAccount() {
+            if (appState.dashAccountMode === 'wallet') {
+                openWalletAdjustModal();
+            } else {
+                openBankAdjustModal();
+            }
+        }
+
+        function renderDashAccountMode() {
+            const isWallet = appState.dashAccountMode === 'wallet';
+            const pill = document.getElementById('dashAccountTogglePill');
+            if (pill) pill.style.transform = isWallet ? 'translateX(100%)' : 'translateX(0%)';
+
+            const btnBank = document.getElementById('btnDashAccBank');
+            const btnWallet = document.getElementById('btnDashAccWallet');
+            if (btnBank) {
+                btnBank.className = !isWallet
+                    ? 'relative z-10 px-3 py-1.5 rounded-lg theme-text transition-colors duration-200'
+                    : 'relative z-10 px-3 py-1.5 rounded-lg text-slate-500 transition-colors duration-200';
+            }
+            if (btnWallet) {
+                btnWallet.className = isWallet
+                    ? 'relative z-10 px-3 py-1.5 rounded-lg text-emerald-600 dark:text-emerald-400 transition-colors duration-200'
+                    : 'relative z-10 px-3 py-1.5 rounded-lg text-slate-500 transition-colors duration-200';
+            }
+
+            const bankView = document.getElementById('dashBankView');
+            const walletView = document.getElementById('dashWalletView');
+            if (bankView) bankView.classList.toggle('hidden', isWallet);
+            if (walletView) walletView.classList.toggle('hidden', !isWallet);
+
+            const kindLbl = document.getElementById('dashAccountKindLabel');
+            const nameEl = document.getElementById('dashBankName');
+            const iconEl = document.getElementById('dashBankIcon');
+            const iconBox = document.getElementById('dashBankIconBox');
+
+            if (isWallet) {
+                if (kindLbl) kindLbl.textContent = 'Dinheiro Físico';
+                if (nameEl) nameEl.textContent = 'Carteira (Dinheiro Físico)';
+                if (iconEl) iconEl.className = 'fa-solid fa-wallet';
+                if (iconBox) {
+                    iconBox.style.backgroundColor = 'rgba(16, 185, 129, 0.15)';
+                    iconBox.style.color = '#059669';
+                }
+            } else {
+                const cfg = appState.bankAccountConfig;
+                if (kindLbl) kindLbl.textContent = 'Conta Bancária';
+                if (nameEl) nameEl.textContent = cfg.name;
+                if (iconEl) iconEl.className = `fa-solid ${cfg.icon}`;
+                if (iconBox) {
+                    iconBox.style.backgroundColor = cfg.bg;
+                    iconBox.style.color = cfg.color;
+                }
+            }
         }
 
         function setDueType(type) {
