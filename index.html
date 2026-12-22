@@ -476,29 +476,40 @@
             color: #ffffff;
         }
 
-        /* Modal Nova Transação ajustado à altura da tela sem barra de rolagem */
+        /* Modal Nova Transação em tela cheia respeitando bordas em cima e embaixo, com campos maiores */
+        #modalTransaction {
+            padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)) 12px;
+        }
         #modalTransaction .modal-sheet {
-            max-height: 94vh;
+            width: 100%;
+            max-width: 600px;
+            height: calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+            max-height: calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
         }
         #modalTransaction #txForm {
-            overflow-y: visible;
-            padding: 12px 14px;
+            overflow-y: auto;
+            padding: 16px;
             gap: 0;
         }
         #modalTransaction #txForm > * + * {
-            margin-top: 8px !important;
+            margin-top: 12px !important;
         }
         #modalTransaction #txForm input:not([type="checkbox"]),
         #modalTransaction #txForm button.pretty-select-trigger,
         #modalTransaction #txForm textarea {
-            padding-top: 7px !important;
-            padding-bottom: 7px !important;
-            font-size: 14px !important;
+            padding-top: 11px !important;
+            padding-bottom: 11px !important;
+            font-size: 15px !important;
         }
-        @media (max-height: 680px) {
-            #modalTransaction #txForm {
-                overflow-y: auto;
-            }
+        #ovCardInvoicesList {
+            touch-action: pan-x !important;
+            -webkit-overflow-scrolling: touch;
+            cursor: grab;
+        }
+        #ovCardInvoicesList.is-dragging {
+            cursor: grabbing;
+            user-select: none;
+            scroll-snap-type: none !important;
         }
 
         /* Ajuste suave de tamanho nos modais ao exibir/ocultar campos */
@@ -1284,8 +1295,10 @@
                 <strong id="txFilteredTotal" class="text-base sm:text-lg font-black">R$ 0,00</strong>
             </div>
 
-            <!-- Lista em Cards Mobile -->
-            <div id="transactionsCardsList" class="space-y-3"></div>
+            <!-- Lista de Lançamentos dentro de um único Card -->
+            <div class="app-card overflow-hidden">
+                <div id="transactionsCardsList" class="divide-y divide-slate-100 dark:divide-slate-800"></div>
+            </div>
         </div>
 
         <!-- ==================== ABA 3: CARTÕES DE CRÉDITO ==================== -->
@@ -2147,27 +2160,27 @@
                 </div>
 
                 <!-- Datas -->
-                <div class="grid grid-cols-2 gap-2">
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-0.5">Data Operação</label>
+                <div id="txDatesGrid" class="grid grid-cols-2 gap-3">
+                    <div id="txOpDateBox">
+                        <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">Data Operação</label>
                         <input type="hidden" id="txOpDateInput" required>
-                        <button type="button" onclick="openAppDatePicker('txOpDateInput', 'Data da Operação')" class="pretty-select-trigger w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-extrabold flex items-center justify-between gap-2 text-left">
+                        <button type="button" onclick="openAppDatePicker('txOpDateInput', 'Data da Operação')" class="pretty-select-trigger w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-extrabold flex items-center justify-between gap-2 text-left">
                             <span class="flex items-center gap-2 min-w-0">
-                                <i class="fa-regular fa-calendar theme-text text-xs shrink-0"></i>
+                                <i class="fa-regular fa-calendar theme-text text-sm shrink-0"></i>
                                 <span id="lblTxOpDate" class="truncate">--/--/----</span>
                             </span>
-                            <i class="fa-solid fa-chevron-down text-[10px] opacity-60 shrink-0"></i>
+                            <i class="fa-solid fa-chevron-down text-xs opacity-60 shrink-0"></i>
                         </button>
                     </div>
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-0.5">Vencimento</label>
+                    <div id="txDueDateBox">
+                        <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">Vencimento</label>
                         <input type="hidden" id="txDueDateInput" required>
-                        <button type="button" onclick="openAppDatePicker('txDueDateInput', 'Data de Vencimento')" class="pretty-select-trigger w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-extrabold flex items-center justify-between gap-2 text-left">
+                        <button type="button" onclick="openAppDatePicker('txDueDateInput', 'Data de Vencimento')" class="pretty-select-trigger w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-extrabold flex items-center justify-between gap-2 text-left">
                             <span class="flex items-center gap-2 min-w-0">
-                                <i class="fa-regular fa-calendar-check theme-text text-xs shrink-0"></i>
+                                <i class="fa-regular fa-calendar-check theme-text text-sm shrink-0"></i>
                                 <span id="lblTxDueDate" class="truncate">--/--/----</span>
                             </span>
-                            <i class="fa-solid fa-chevron-down text-[10px] opacity-60 shrink-0"></i>
+                            <i class="fa-solid fa-chevron-down text-xs opacity-60 shrink-0"></i>
                         </button>
                     </div>
                 </div>
@@ -2618,7 +2631,24 @@
             </div>
 
             <div class="p-4 space-y-3.5 overflow-y-auto flex-1">
-                <!-- 3 Cards de Ação (Extrato, Análise IA, Exportar) com sombra de card -->
+                <!-- Carrossel de Faturas (Atual + Futuras) -->
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-400">
+                        <span><i class="fa-solid fa-arrows-left-right mr-1 theme-text"></i>Faturas (Atual + Futuras)</span>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <span id="ovCardCarouselRange" class="mr-1">--</span>
+                            <button type="button" onclick="scrollOverviewInvoicesCarousel(-1)" aria-label="Anterior" class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center active:scale-90 transition-transform">
+                                <i class="fa-solid fa-chevron-left text-[10px]"></i>
+                            </button>
+                            <button type="button" onclick="scrollOverviewInvoicesCarousel(1)" aria-label="Próximo" class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center active:scale-90 transition-transform">
+                                <i class="fa-solid fa-chevron-right text-[10px]"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="ovCardInvoicesList" class="flex gap-2.5 overflow-x-auto snap-x snap-mandatory py-1 px-0.5 no-scrollbar"></div>
+                </div>
+
+                <!-- 3 Cards de Ação (Extrato, Análise IA, Exportar) abaixo do carrossel -->
                 <div class="grid grid-cols-3 gap-2.5">
                     <button type="button" id="btnOvCardExtract" class="card-elevation p-3 rounded-2xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200/80 dark:border-purple-800/70 flex flex-col items-center text-center gap-1.5 active:scale-95 transition-transform">
                         <span class="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center text-sm shadow-sm">
@@ -2678,7 +2708,7 @@
     </div>
 
     <!-- ==================== MODAL: DETALHES DA FATURA DO CARTÃO ==================== -->
-    <div id="modalCardInvoice" onclick="if(event.target===this) closeModal('modalCardInvoice')" class="modal-backdrop hidden z-[70]">
+    <div id="modalCardInvoice" onclick="if(event.target===this) closeModal('modalCardInvoice')" class="modal-backdrop hidden z-[90]">
         <div class="modal-sheet">
             <div class="theme-gradient p-4 text-white flex items-center justify-between shrink-0">
                 <div>
@@ -6200,14 +6230,14 @@ function doGet(e) {
             }
 
             if (totalItemsCount === 0) {
-                container.innerHTML = '<div class="app-card p-8 text-center text-sm text-slate-400">Nenhum lançamento encontrado.</div>';
+                container.innerHTML = '<div class="p-8 text-center text-sm text-slate-400">Nenhum lançamento encontrado.</div>';
                 return;
             }
 
             const renderCardInvoiceHtml = inv => {
                 const c = inv.card;
                 return `
-                    <div onclick="openCardInvoiceModal('${c.id}')" class="app-card p-4 space-y-2.5 cursor-pointer active:scale-[0.99] border-l-4 ${inv.isPaidInvoice ? 'opacity-55' : ''}" style="border-left-color:${c.color || '#8b5cf6'}">
+                    <div onclick="openCardInvoiceModal('${c.id}')" class="p-4 space-y-2.5 cursor-pointer hover:bg-slate-50/80 dark:hover:bg-slate-800/40 active:bg-slate-100/80 dark:active:bg-slate-800/60 transition-colors border-l-4 ${inv.isPaidInvoice ? 'opacity-55' : ''}" style="border-left-color:${c.color || '#8b5cf6'}">
                         <div class="flex items-start justify-between gap-2.5">
                             <div class="flex items-center gap-3 min-w-0">
                                 <span class="w-10 h-10 rounded-xl flex items-center justify-center text-white text-sm shrink-0 shadow-sm" style="background:${c.color || '#8b5cf6'}">
@@ -6259,7 +6289,7 @@ function doGet(e) {
                 const statusBtnLbl = t.paid ? 'Quitado' : (isPart ? 'Parcial' : 'Aberto');
 
                 return `
-                    <div onclick="openTxDetailsModal('${t.id}')" class="app-card p-4 space-y-2.5 cursor-pointer active:scale-[0.99] ${t.paid ? 'opacity-45 bg-white/60 dark:bg-slate-900/50' : ''}">
+                    <div onclick="openTxDetailsModal('${t.id}')" class="p-4 space-y-2.5 cursor-pointer hover:bg-slate-50/80 dark:hover:bg-slate-800/40 active:bg-slate-100/80 dark:active:bg-slate-800/60 transition-colors ${t.paid ? 'opacity-45 bg-white/60 dark:bg-slate-900/50' : ''}">
                         <div class="flex items-start justify-between gap-2.5">
                             <div class="flex items-center gap-3 min-w-0">
                                 <span class="w-10 h-10 rounded-xl flex items-center justify-center text-white text-sm shrink-0" style="background:${cat ? cat.color : '#64748b'}">
@@ -7587,7 +7617,32 @@ function doGet(e) {
                     updatePaidCheckboxStateForMethod('bank');
                     onTransferDirChange();
                 }
+                syncTxDueDateVisibility();
             });
+        }
+
+        function syncTxDueDateVisibility() {
+            const type = document.getElementById('txType')?.value || 'expense';
+            const method = document.getElementById('txMethod')?.value || 'bank';
+            const dueBox = document.getElementById('txDueDateBox');
+            const dueInput = document.getElementById('txDueDateInput');
+            const datesGrid = document.getElementById('txDatesGrid');
+
+            const hideDue = (type === 'expense' && method === 'wallet');
+            if (dueBox) dueBox.classList.toggle('hidden', hideDue);
+            if (datesGrid) {
+                datesGrid.classList.toggle('grid-cols-2', !hideDue);
+                datesGrid.classList.toggle('grid-cols-1', hideDue);
+            }
+            if (dueInput) {
+                dueInput.required = !hideDue;
+                if (hideDue) {
+                    const todayIso = new Date().toISOString().split('T')[0];
+                    dueInput.value = todayIso;
+                    const lblDue = document.getElementById('lblTxDueDate');
+                    if (lblDue) lblDue.textContent = todayIso.split('-').reverse().join('/');
+                }
+            }
         }
 
         function onTransferDirChange() {
@@ -7737,8 +7792,20 @@ function doGet(e) {
                     void cardBox.offsetWidth;
                     cardBox.classList.add('tx-form-section-anim');
                     onTxCardChange();
+                } else if (method === 'wallet') {
+                    const todayIso = new Date().toISOString().split('T')[0];
+                    const opInp = document.getElementById('txOpDateInput');
+                    const dueInp = document.getElementById('txDueDateInput');
+                    if (opInp) opInp.value = todayIso;
+                    if (dueInp) dueInp.value = todayIso;
+                    const lblOp = document.getElementById('lblTxOpDate');
+                    const lblDue = document.getElementById('lblTxDueDate');
+                    const fmt = todayIso.split('-').reverse().join('/');
+                    if (lblOp) lblOp.textContent = fmt;
+                    if (lblDue) lblDue.textContent = fmt;
                 }
                 updatePaidCheckboxStateForMethod(method);
+                syncTxDueDateVisibility();
             });
         }
 
@@ -8681,6 +8748,173 @@ function doGet(e) {
 
         let activeOverviewCardId = null;
 
+        
+        let ovCarouselDragMoved = false;
+
+        function initOverviewInvoicesDragScroll() {
+            const container = document.getElementById('ovCardInvoicesList');
+            if (!container || container._dragBound) return;
+            container._dragBound = true;
+
+            let isDown = false;
+            let startX = 0;
+            let scrollLeftStart = 0;
+
+            container.addEventListener('mousedown', (e) => {
+                isDown = true;
+                ovCarouselDragMoved = false;
+                startX = e.pageX - container.getBoundingClientRect().left;
+                scrollLeftStart = container.scrollLeft;
+                container.classList.add('is-dragging');
+            });
+
+            window.addEventListener('mouseup', () => {
+                if (!isDown) return;
+                isDown = false;
+                container.classList.remove('is-dragging');
+                setTimeout(() => { ovCarouselDragMoved = false; }, 60);
+            });
+
+            container.addEventListener('mousemove', (e) => {
+                if (!isDown) return;
+                e.preventDefault();
+                const x = e.pageX - container.getBoundingClientRect().left;
+                const walk = x - startX;
+                if (Math.abs(walk) > 6) ovCarouselDragMoved = true;
+                container.scrollLeft = scrollLeftStart - walk;
+            });
+
+            container.addEventListener('wheel', (e) => {
+                if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                    e.preventDefault();
+                    container.scrollLeft += e.deltaY;
+                }
+            }, { passive: false });
+        }
+
+        function onOverviewInvoiceCardClick(cardId, year, month) {
+            if (ovCarouselDragMoved) return;
+            openCardInvoiceModal(cardId, year, month);
+        }
+
+        function renderOverviewInvoicesCarousel(cardId) {
+            const listEl = document.getElementById('ovCardInvoicesList');
+            const rangeEl = document.getElementById('ovCardCarouselRange');
+            if (!listEl) return;
+
+            initOverviewInvoicesDragScroll();
+
+            const baseYear = Number(appState.selectedYear) || new Date().getFullYear();
+            const cardTxs = appState.transactions.filter(t =>
+                t.paymentMethod === 'card' &&
+                (t.cardId || appState.creditCards[0]?.id) === cardId
+            );
+
+            // Mesmo critério do Histórico de Faturas: 12 meses do ano + anos futuros com lançamentos
+            let maxInstallmentYear = baseYear;
+            let hasAnyFutureYearTx = false;
+            cardTxs.forEach(t => {
+                const ty = Number(t.year);
+                if (ty > baseYear) {
+                    hasAnyFutureYearTx = true;
+                    if (!t.isFixed && ty > maxInstallmentYear) {
+                        maxInstallmentYear = ty;
+                    }
+                }
+            });
+            const maxFutureYear = hasAnyFutureYearTx ? Math.max(baseYear + 1, maxInstallmentYear) : baseYear;
+
+            const periods = [];
+            for (let m = 0; m < 12; m++) {
+                periods.push({ year: baseYear, month: m });
+            }
+            for (let y = baseYear + 1; y <= maxFutureYear; y++) {
+                const yTxs = cardTxs.filter(t => Number(t.year) === y);
+                if (yTxs.length === 0) continue;
+                const lastMonthInYear = y === maxFutureYear
+                    ? Math.max(...yTxs.map(t => Number(t.month) || 0))
+                    : 11;
+                for (let m = 0; m <= lastMonthInYear; m++) {
+                    periods.push({ year: y, month: m });
+                }
+            }
+
+            const now = new Date();
+            const curY = now.getFullYear();
+            const curM = now.getMonth();
+
+            listEl.innerHTML = periods.map(({ year, month }) => {
+                const mName = MONTHS[month];
+                const mTxs = cardTxs.filter(t => Number(t.year) === year && Number(t.month) === month);
+                let exp = 0, ref = 0, pend = 0;
+                mTxs.forEach(t => {
+                    const amt = Number(t.amount) || 0;
+                    if (t.type === 'expense') {
+                        exp += amt;
+                        if (!t.paid) pend += amt;
+                    } else if (t.isRefund) {
+                        ref += amt;
+                    }
+                });
+                const net = Math.max(0, exp - ref);
+                const isCurrentPeriod = year === curY && month === curM;
+                const isFutureYear = year > baseYear;
+
+                const statusBadge = net === 0
+                    ? '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 dark:bg-slate-700 text-slate-500 dark:text-slate-300">Sem fatura</span>'
+                    : (pend > 0
+                        ? '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300">Aberta</span>'
+                        : '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">Quitada</span>');
+
+                return `
+                    <button type="button" onclick="onOverviewInvoiceCardClick('${cardId}', ${year}, ${month})"
+                        class="hist-carousel-card snap-start p-3 rounded-2xl border text-left flex flex-col justify-between gap-2.5 transition-transform active:scale-95 ${isCurrentPeriod
+                            ? 'border-purple-500 bg-purple-50/70 dark:bg-purple-950/35 ring-1 ring-inset ring-purple-500/40'
+                            : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+                        <div class="space-y-1.5 min-w-0">
+                            <div class="flex items-center justify-between gap-1">
+                                <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold shrink-0 ${isFutureYear
+                                    ? 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
+                                    : 'bg-purple-500/15 text-purple-700 dark:text-purple-300'}">
+                                    ${year}
+                                </span>
+                                ${statusBadge}
+                            </div>
+                            <div class="min-w-0">
+                                <strong class="block text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white leading-tight truncate">${mName} / ${year}</strong>
+                            </div>
+                        </div>
+                        <strong class="block text-sm sm:text-base font-black ${net > 0 ? 'text-purple-700 dark:text-purple-300' : 'text-slate-400'} truncate">${fmtBRL(net)}</strong>
+                    </button>
+                `;
+            }).join('');
+
+            if (rangeEl && periods.length > 0) {
+                const first = periods[0];
+                const last = periods[periods.length - 1];
+                rangeEl.textContent = `${MONTHS[first.month].slice(0, 3)}/${String(first.year).slice(-2)} → ${MONTHS[last.month].slice(0, 3)}/${String(last.year).slice(-2)}`;
+            }
+
+            // Alinha inicialmente no mês atual/selecionado
+            requestAnimationFrame(() => {
+                const targetM = appState.selectedMonth !== 'ALL' ? Number(appState.selectedMonth) : curM;
+                const targetIdx = periods.findIndex(p => p.year === baseYear && p.month === targetM);
+                if (targetIdx > 0) {
+                    const firstCard = listEl.querySelector('.hist-carousel-card');
+                    const step = firstCard ? (firstCard.offsetWidth + 10) : (listEl.clientWidth / 2);
+                    listEl.scrollLeft = targetIdx * step;
+                }
+            });
+        }
+
+        function scrollOverviewInvoicesCarousel(dir) {
+            const container = document.getElementById('ovCardInvoicesList');
+            if (!container) return;
+            const firstCard = container.querySelector('.hist-carousel-card');
+            const step = firstCard ? (firstCard.offsetWidth + 10) : (container.clientWidth / 2);
+            container.scrollBy({ left: dir * step, behavior: 'smooth' });
+        }
+
         function openCardOverviewModal(cardId) {
             const card = appState.creditCards.find(c => c.id === cardId);
             if (!card) return;
@@ -8695,8 +8929,8 @@ function doGet(e) {
             document.getElementById('ovCardSub').textContent = `Limite: ${fmtBRL(limit)} • Disponível: ${fmtBRL(avail)}`;
             document.getElementById('ovCardAiPanel').classList.add('hidden');
 
+            renderOverviewInvoicesCarousel(cardId);
             document.getElementById('btnOvCardExtract').onclick = () => {
-                closeModal('modalCardOverview');
                 openCardInvoiceModal(cardId);
             };
             document.getElementById('btnOvCardExport').onclick = () => exportCardExcel(cardId);
