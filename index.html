@@ -949,7 +949,7 @@
                     </span>
                 </div>
                 <strong id="kpiIncome" class="block text-xl sm:text-2xl font-black mt-2 truncate text-slate-900 dark:text-white">R$ 0,00</strong>
-                <span class="block text-xs font-semibold text-emerald-600 dark:text-emerald-400 mt-1 truncate">Entradas + Resgates</span>
+                <span id="kpiIncomeForecast" class="block text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-1 truncate">Previsto: R$ 0,00</span>
             </button>
 
             <button type="button" onclick="goToFilteredTransactions({ type: 'expense' })" class="app-card p-4 text-left active:scale-[0.98] transition-transform flex flex-col justify-between">
@@ -960,7 +960,7 @@
                     </span>
                 </div>
                 <strong id="kpiExpense" class="block text-xl sm:text-2xl font-black mt-2 truncate text-slate-900 dark:text-white">R$ 0,00</strong>
-                <span class="block text-xs font-semibold text-rose-600 dark:text-rose-400 mt-1 truncate">Saídas Globais</span>
+                <span id="kpiExpenseForecast" class="block text-xs font-bold text-rose-600 dark:text-rose-400 mt-1 truncate">Previsto: R$ 0,00</span>
             </button>
 
             <button type="button" onclick="switchTab('accounts')" class="app-card p-4 text-left active:scale-[0.98] transition-transform flex flex-col justify-between">
@@ -5443,27 +5443,38 @@ function doGet(e) {
 
         function updateKPIs() {
             const txs = getPeriodTxs();
-            let inc = 0, exp = 0;
+            let incRealized = 0, incForecast = 0;
+            let expRealized = 0, expForecast = 0;
             txs.forEach(t => {
                 const amt = Number(t.amount) || 0;
-                if (t.type === 'income' || isWithdrawal(t)) inc += amt;
-                else if (t.type === 'expense') exp += amt;
+                const settled = t.paid ? amt : (Number(t.settledAmount) || 0);
+                if (t.type === 'income' || isWithdrawal(t)) {
+                    incForecast += amt;
+                    incRealized += Math.min(amt, settled);
+                } else if (t.type === 'expense') {
+                    expForecast += amt;
+                    expRealized += Math.min(amt, settled);
+                }
             });
             const wallet = getEffectiveWallet();
-            const bal = (inc - exp) + wallet;
+            const bal = (incForecast - expForecast) + wallet;
             const inv = calcAccumulatedInvestments();
 
             document.getElementById('kpiWalletSub').textContent = `Carteira: ${fmtBRL(wallet)}`;
+            const incForecastEl = document.getElementById('kpiIncomeForecast');
+            const expForecastEl = document.getElementById('kpiExpenseForecast');
+            if (incForecastEl) incForecastEl.textContent = `Previsto: ${fmtBRL(incForecast)}`;
+            if (expForecastEl) expForecastEl.textContent = `Previsto: ${fmtBRL(expForecast)}`;
 
             if (shouldAnimateInitialKpis) {
                 shouldAnimateInitialKpis = false;
-                animateRollingBRL('kpiIncome', inc, 950);
-                animateRollingBRL('kpiExpense', exp, 950);
+                animateRollingBRL('kpiIncome', incRealized, 950);
+                animateRollingBRL('kpiExpense', expRealized, 950);
                 animateRollingBRL('kpiBalance', bal, 1050);
                 animateRollingBRL('kpiPatrimonio', inv, 1150);
             } else {
-                document.getElementById('kpiIncome').textContent = fmtBRL(inc);
-                document.getElementById('kpiExpense').textContent = fmtBRL(exp);
+                document.getElementById('kpiIncome').textContent = fmtBRL(incRealized);
+                document.getElementById('kpiExpense').textContent = fmtBRL(expRealized);
                 document.getElementById('kpiBalance').textContent = fmtBRL(bal);
                 document.getElementById('kpiPatrimonio').textContent = fmtBRL(inv);
             }
