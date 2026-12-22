@@ -501,6 +501,16 @@
             padding-bottom: 11px !important;
             font-size: 15px !important;
         }
+        /* Modal Visão Geral do Cartão com o mesmo tamanho do Modal Nova Transação */
+        #modalCardOverview {
+            padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)) 12px;
+        }
+        #modalCardOverview .modal-sheet {
+            width: 100%;
+            max-width: 600px;
+            height: calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+            max-height: calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+        }
         #ovCardInvoicesList {
             touch-action: pan-x !important;
             -webkit-overflow-scrolling: touch;
@@ -1297,7 +1307,7 @@
 
             <!-- Lista de Lançamentos dentro de um único Card -->
             <div class="app-card overflow-hidden">
-                <div id="transactionsCardsList" class="divide-y divide-slate-100 dark:divide-slate-800"></div>
+                <div id="transactionsCardsList" class="divide-y divide-slate-300 dark:divide-slate-600"></div>
             </div>
         </div>
 
@@ -6256,7 +6266,7 @@ function doGet(e) {
                             </div>
                         </div>
 
-                        <div class="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs">
+                        <div class="flex items-center justify-between pt-1.5 text-xs">
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 <span class="px-2.5 py-1 rounded-lg bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 font-bold">Fatura Cartão</span>
                             </div>
@@ -6309,7 +6319,7 @@ function doGet(e) {
                             </div>
                         </div>
 
-                        <div class="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs">
+                        <div class="flex items-center justify-between pt-1.5 text-xs">
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 <span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-bold">${methodTxt}</span>
                                 ${t.isFixed ? '<span class="px-2.5 py-1 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-bold">Fixa</span>' : ''}
