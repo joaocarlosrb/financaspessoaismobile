@@ -899,8 +899,8 @@
     </div>
 
     <!-- CABEÇALHO SUPERIOR FIXO MOBILE (NEUTRO) -->
-    <header class="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 pt-safe">
-        <div class="max-w-5xl mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2">
+    <header class="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800" style="padding-top: env(safe-area-inset-top, 0px);">
+        <div class="max-w-5xl mx-auto px-3.5 py-3 flex items-center justify-between gap-2">
             <!-- Identificação do Usuário (Toque para editar Perfil & Ícone) -->
             <button type="button" onclick="openUserProfileModal()" title="Editar Perfil & Ícone" class="flex items-center gap-2.5 min-w-0 text-left active:scale-95 transition-transform">
                 <div class="w-10 h-10 rounded-xl theme-btn flex items-center justify-center text-base shrink-0 shadow-sm">
@@ -943,7 +943,7 @@
         <section id="dashboardTopKpisSection" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <button type="button" onclick="goToFilteredTransactions({ type: 'income' })" class="app-card p-4 text-left active:scale-[0.98] transition-transform flex flex-col justify-between">
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs sm:text-sm font-extrabold text-slate-600 dark:text-slate-300">Receita Total</span>
+                    <span class="text-xs sm:text-sm font-extrabold text-slate-600 dark:text-slate-300">Receitas</span>
                     <span class="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-sm shrink-0">
                         <i class="fa-solid fa-arrow-trend-up"></i>
                     </span>
@@ -954,7 +954,7 @@
 
             <button type="button" onclick="goToFilteredTransactions({ type: 'expense' })" class="app-card p-4 text-left active:scale-[0.98] transition-transform flex flex-col justify-between">
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs sm:text-sm font-extrabold text-slate-600 dark:text-slate-300">Despesa Total</span>
+                    <span class="text-xs sm:text-sm font-extrabold text-slate-600 dark:text-slate-300">Despesas</span>
                     <span class="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center text-sm shrink-0">
                         <i class="fa-solid fa-arrow-trend-down"></i>
                     </span>
@@ -965,7 +965,7 @@
 
             <button type="button" onclick="switchTab('accounts')" class="app-card p-4 text-left active:scale-[0.98] transition-transform flex flex-col justify-between">
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs sm:text-sm font-extrabold text-slate-600 dark:text-slate-300">Saldo Líquido</span>
+                    <span class="text-xs sm:text-sm font-extrabold text-slate-600 dark:text-slate-300">Saldo</span>
                     <span class="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center text-sm shrink-0">
                         <i class="fa-solid fa-scale-balanced"></i>
                     </span>
