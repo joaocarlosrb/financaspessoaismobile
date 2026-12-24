@@ -481,10 +481,11 @@
             padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)) 12px;
         }
         #modalTransaction .modal-sheet {
+            --modal-vh: var(--app-dvh, 100dvh);
             width: 100%;
             max-width: 600px;
-            height: calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
-            max-height: calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+            height: calc(var(--modal-vh) - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+            max-height: calc(var(--modal-vh) - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
         }
         #modalTransaction #txForm {
             overflow-y: auto;
@@ -2201,7 +2202,9 @@
                     <div id="txDueDateBox">
                         <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">Vencimento</label>
                         <input type="hidden" id="txDueDateInput" required>
-                        <button type="button" onclick="openAppDatePicker('txDueDateInput', 'Data de Vencimento')" class="pretty-select-trigger w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-extrabold flex items-center justify-between gap-2 text-left">
+                        <input type="hidden" id="txCardInvoiceYear" value="">
+                        <input type="hidden" id="txCardInvoiceMonth" value="">
+                        <button type="button" onclick="isCardExpenseForm() ? openCardInvoiceMonthPicker() : openAppDatePicker('txDueDateInput', 'Data de Vencimento')" class="pretty-select-trigger w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-extrabold flex items-center justify-between gap-2 text-left">
                             <span class="flex items-center gap-2 min-w-0">
                                 <i class="fa-regular fa-calendar-check theme-text text-sm shrink-0"></i>
                                 <span id="lblTxDueDate" class="truncate">--/--/----</span>
@@ -3746,7 +3749,23 @@ function doGet(e) {
             }
         }, { passive: false });
 
+        function syncViewportHeightVar() {
+            const vv = window.visualViewport;
+            const h = vv ? vv.height : window.innerHeight;
+            if (h > 0) {
+                document.documentElement.style.setProperty('--app-dvh', `${Math.round(h)}px`);
+            }
+        }
+        syncViewportHeightVar();
+        window.addEventListener('resize', syncViewportHeightVar, { passive: true });
+        window.addEventListener('orientationchange', () => setTimeout(syncViewportHeightVar, 120), { passive: true });
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', syncViewportHeightVar, { passive: true });
+            window.visualViewport.addEventListener('scroll', syncViewportHeightVar, { passive: true });
+        }
+
         function openModal(id) {
+            syncViewportHeightVar();
             closeQuickAddFanMenu(true);
             const el = document.getElementById(id);
             if (!el) return;
@@ -7626,6 +7645,13 @@ function doGet(e) {
             tempFormTxAttachments = Array.isArray(tx.attachments) ? JSON.parse(JSON.stringify(tx.attachments)) : [];
             renderFormTxAttachmentsPreview();
             setTxDateFieldValue('txOpDateInput', tx.operationDate || tx.dueDate);
+            if (tx.dueDate && tx.dueDate.includes('-')) {
+                const [ey, em] = tx.dueDate.split('-').map(Number);
+                const yInp = document.getElementById('txCardInvoiceYear');
+                const mInp = document.getElementById('txCardInvoiceMonth');
+                if (yInp && ey) yInp.value = String(ey);
+                if (mInp && em) mInp.value = String(em - 1);
+            }
             setTxDateFieldValue('txDueDateInput', tx.dueDate);
             document.getElementById('txPaidCheckbox').checked = !!tx.paid;
             document.getElementById('txIsRefund').checked = !!tx.isRefund;
@@ -7633,7 +7659,13 @@ function doGet(e) {
             populateCardSelect();
             setFormTxType(tx.type || 'expense');
             setFormPayMethod(tx.paymentMethod || 'bank');
-            if (tx.cardId) { document.getElementById('txCardSelect').value = tx.cardId; onTxCardChange(); }
+            if (tx.cardId) {
+                document.getElementById('txCardSelect').value = tx.cardId;
+                const cObj = appState.creditCards.find(c => c.id === tx.cardId);
+                const lblC = document.getElementById('lblFormCard');
+                if (lblC) lblC.textContent = cObj ? cObj.name : 'Cartão';
+                syncTxDueDateDisplay();
+            }
             if (tx.transferDirection) { document.getElementById('txTransferDir').value = tx.transferDirection; onTransferDirChange(); }
 
             if (tx.isFixed) document.getElementById('txRecurrenceSelect').value = 'fixed';
@@ -7739,6 +7771,8 @@ function doGet(e) {
                     dueInput.value = todayIso;
                     const lblDue = document.getElementById('lblTxDueDate');
                     if (lblDue) lblDue.textContent = todayIso.split('-').reverse().join('/');
+                } else {
+                    syncTxDueDateDisplay();
                 }
             }
         }
@@ -7765,9 +7799,128 @@ function doGet(e) {
             return `${d.padStart(2, '0')}/${m.padStart(2, '0')}/${y}`;
         }
 
+        function isCardExpenseForm() {
+            return (document.getElementById('txType')?.value === 'expense') &&
+                   (document.getElementById('txMethod')?.value === 'card');
+        }
+
+        function computeCardClosingDateIso(card, invYear, invMonth) {
+            const y = Number(invYear);
+            const m = Number(invMonth);
+            const closingDay = Math.max(1, Math.min(31, Number(card?.closingDay) || 1));
+            const maxDay = new Date(y, m + 1, 0).getDate();
+            const safeDay = Math.min(closingDay, maxDay);
+            return `${y}-${String(m + 1).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
+        }
+
+        function syncTxDueDateDisplay() {
+            const dueIso = document.getElementById('txDueDateInput')?.value || '';
+            const lbl = document.getElementById('lblTxDueDate');
+            if (!lbl) return;
+
+            if (isCardExpenseForm()) {
+                const cardId = document.getElementById('txCardSelect')?.value;
+                const card = appState.creditCards.find(c => c.id === cardId) || appState.creditCards[0];
+                const invY = Number(document.getElementById('txCardInvoiceYear')?.value) || Number(dueIso.split('-')[0]) || new Date().getFullYear();
+                const invM = document.getElementById('txCardInvoiceMonth')?.value !== ''
+                    ? Number(document.getElementById('txCardInvoiceMonth').value)
+                    : Math.max(0, (Number(dueIso.split('-')[1]) || 1) - 1);
+
+                const closingIso = computeCardClosingDateIso(card, invY, invM);
+                document.getElementById('txDueDateInput').value = closingIso;
+                document.getElementById('txCardInvoiceYear').value = String(invY);
+                document.getElementById('txCardInvoiceMonth').value = String(invM);
+                lbl.textContent = `${MONTHS[invM]}/${invY}`;
+                return;
+            }
+
+            lbl.textContent = formatIsoDateLabel(dueIso);
+        }
+
+        function openCardInvoiceMonthPicker(horizonMonths = 24) {
+            const cardId = document.getElementById('txCardSelect')?.value;
+            const card = appState.creditCards.find(c => c.id === cardId) || appState.creditCards[0];
+
+            const dueIso = document.getElementById('txDueDateInput')?.value || '';
+            const currentYear = Number(document.getElementById('txCardInvoiceYear')?.value) || Number(dueIso.split('-')[0]) || new Date().getFullYear();
+            const currentMonth = document.getElementById('txCardInvoiceMonth')?.value !== ''
+                ? Number(document.getElementById('txCardInvoiceMonth').value)
+                : Math.max(0, (Number(dueIso.split('-')[1]) || 1) - 1);
+
+            const startYear = new Date().getFullYear();
+            const startMonth = new Date().getMonth();
+            const options = [];
+
+            for (let offset = -2; offset < horizonMonths; offset++) {
+                const totalMonths = (startYear * 12) + startMonth + offset;
+                const y = Math.floor(totalMonths / 12);
+                const m = ((totalMonths % 12) + 12) % 12;
+                const dueDay = Math.max(1, Math.min(31, Number(card?.dueDay) || 10));
+                const maxDueDay = new Date(y, m + 1, 0).getDate();
+                const safeDueDay = Math.min(dueDay, maxDueDay);
+                const dueIso = `${y}-${String(m + 1).padStart(2, '0')}-${String(safeDueDay).padStart(2, '0')}`;
+                const dueFmt = dueIso.split('-').reverse().join('/');
+                const isSelected = (y === currentYear && m === currentMonth);
+
+                options.push({
+                    value: `${y}-${m}`,
+                    label: `${MONTHS[m]}/${y}`,
+                    sublabel: `Vencimento: ${dueFmt}${card?.name ? ` • ${card.name}` : ''}`,
+                    active: isSelected
+                });
+            }
+
+            const titleEl = document.getElementById('optionPickerTitle');
+            const listEl = document.getElementById('optionPickerList');
+            if (titleEl) titleEl.textContent = 'Mês/Ano da Fatura';
+            if (!listEl) return;
+
+            listEl.innerHTML = options.map(opt => `
+                <button type="button"
+                    onclick="selectCardInvoiceMonth('${opt.value}')"
+                    class="w-full px-3.5 py-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors ${opt.active
+                        ? 'border-slate-900 dark:border-white bg-slate-100 dark:bg-slate-800 font-extrabold theme-text'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+                    <div class="min-w-0">
+                        <span class="block text-sm font-bold truncate">${opt.label}</span>
+                        <span class="block text-[11px] text-slate-400 truncate">${opt.sublabel}</span>
+                    </div>
+                    ${opt.active ? '<i class="fa-solid fa-circle-check text-sm shrink-0"></i>' : ''}
+                </button>
+            `).join('');
+
+            openModal('modalOptionPicker');
+        }
+
+        function selectCardInvoiceMonth(ymValue) {
+            const [yStr, mStr] = String(ymValue || '').split('-');
+            const y = Number(yStr);
+            const m = Number(mStr);
+            if (Number.isNaN(y) || Number.isNaN(m)) return;
+
+            const yearInp = document.getElementById('txCardInvoiceYear');
+            const monthInp = document.getElementById('txCardInvoiceMonth');
+            if (yearInp) yearInp.value = String(y);
+            if (monthInp) monthInp.value = String(m);
+
+            syncTxDueDateDisplay();
+            closeModal('modalOptionPicker');
+        }
+
         function setTxDateFieldValue(inputId, isoStr) {
             const inp = document.getElementById(inputId);
             if (inp) inp.value = isoStr || '';
+            if (inputId === 'txDueDateInput' && isCardExpenseForm()) {
+                if (isoStr && isoStr.includes('-')) {
+                    const [iy, im] = isoStr.split('-').map(Number);
+                    const yInp = document.getElementById('txCardInvoiceYear');
+                    const mInp = document.getElementById('txCardInvoiceMonth');
+                    if (yInp && iy) yInp.value = String(iy);
+                    if (mInp && im) mInp.value = String(im - 1);
+                }
+                syncTxDueDateDisplay();
+                return;
+            }
             const lblId = inputId === 'txOpDateInput' ? 'lblTxOpDate' : (inputId === 'txDueDateInput' ? 'lblTxDueDate' : (inputId === 'payModalDateInput' ? 'lblPayModalDate' : ''));
             if (lblId) {
                 const lbl = document.getElementById(lblId);
@@ -7931,9 +8084,17 @@ function doGet(e) {
                 m++;
                 if (m > 11) { m = 0; y++; }
             }
-            const maxD = new Date(y, m + 1, 0).getDate();
-            const safeD = Math.min(Number(card.dueDay) || 10, maxD);
-            setTxDateFieldValue('txDueDateInput', `${y}-${String(m + 1).padStart(2, '0')}-${String(safeD).padStart(2, '0')}`);
+            if (isCardExpenseForm()) {
+                const yInp = document.getElementById('txCardInvoiceYear');
+                const mInp = document.getElementById('txCardInvoiceMonth');
+                if (yInp) yInp.value = String(y);
+                if (mInp) mInp.value = String(m);
+                setTxDateFieldValue('txDueDateInput', computeCardClosingDateIso(card, y, m));
+            } else {
+                const maxD = new Date(y, m + 1, 0).getDate();
+                const safeD = Math.min(Number(card.dueDay) || 10, maxD);
+                setTxDateFieldValue('txDueDateInput', `${y}-${String(m + 1).padStart(2, '0')}-${String(safeD).padStart(2, '0')}`);
+            }
         }
 
         function onRefundToggle() {
