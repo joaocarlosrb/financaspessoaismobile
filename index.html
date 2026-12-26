@@ -3382,6 +3382,8 @@ function doPost(e) {
   sm.appendRow(["lastModified", data.timestamp || new Date().toISOString()]);
   if (data.bankAccountConfig) sm.appendRow(["bankAccountConfig", JSON.stringify(data.bankAccountConfig)]);
   if (data.walletBalance !== undefined) sm.appendRow(["walletBalance", String(data.walletBalance)]);
+  if (data.stoppedFixedSeries && typeof data.stoppedFixedSeries === "object") sm.appendRow(["stoppedFixedSeries", JSON.stringify(data.stoppedFixedSeries)]);
+  if (Array.isArray(data.skippedFixedMonths)) sm.appendRow(["skippedFixedMonths", JSON.stringify(data.skippedFixedMonths)]);
 
   return ContentService.createTextOutput(JSON.stringify({ status: "success" })).setMimeType(ContentService.MimeType.JSON);
 }
@@ -3412,7 +3414,7 @@ function doGet(e) {
     } catch(ex) {}
   }
 
-  var bankAccountConfig = null, walletBalance = 0, lastModified = "";
+  var bankAccountConfig = null, walletBalance = 0, lastModified = "", stoppedFixedSeries = {}, skippedFixedMonths = [];
   var sm = ss.getSheetByName("Configuracao_Geral" + suffix);
   if (sm) {
     var mv = sm.getDataRange().getValues();
@@ -3420,6 +3422,8 @@ function doGet(e) {
       if (mv[m][0] === "lastModified") lastModified = String(mv[m][1]);
       if (mv[m][0] === "bankAccountConfig") { try { bankAccountConfig = JSON.parse(mv[m][1]); } catch(ex) {} }
       if (mv[m][0] === "walletBalance") walletBalance = Number(mv[m][1]) || 0;
+      if (mv[m][0] === "stoppedFixedSeries") { try { stoppedFixedSeries = JSON.parse(mv[m][1]) || {}; } catch(ex) {} }
+      if (mv[m][0] === "skippedFixedMonths") { try { skippedFixedMonths = JSON.parse(mv[m][1]) || []; } catch(ex) {} }
     }
   }
 
@@ -3512,7 +3516,8 @@ function doGet(e) {
   return ContentService.createTextOutput(JSON.stringify({
     status: "success", lastModified: lastModified, profiles: profiles,
     transactions: txs, categories: categories, creditCards: creditCards,
-    bankAccountConfig: bankAccountConfig, walletBalance: walletBalance
+    bankAccountConfig: bankAccountConfig, walletBalance: walletBalance,
+    stoppedFixedSeries: stoppedFixedSeries, skippedFixedMonths: skippedFixedMonths
   })).setMimeType(ContentService.MimeType.JSON);
 }</textarea>
                 </div>
@@ -4891,6 +4896,47 @@ function doGet(e) {
             }
         }
 
+        function applyFixedSeriesExclusionsToTransactions() {
+            if (!Array.isArray(appState.transactions) || appState.transactions.length === 0) return false;
+            const stoppedMap = getStoppedSeriesMap();
+            const skippedSet = getSkippedFixedMonthsSet();
+            const beforeLen = appState.transactions.length;
+            appState.transactions = appState.transactions.filter(t => {
+                const sid = t && t.fixedSeriesId;
+                const autoSid = t ? `auto_series_${t.type}_${t.paymentMethod || 'bank'}_${t.cardId || 'none'}_${String(t.description || '').trim().toLowerCase()}` : '';
+                if (!sid && !t?.isFixed) return true;
+                const ty = Number(t.year) || 0;
+                const tm = Number(t.month) || 0;
+                if ((sid && skippedSet.has(`${sid}::${ty}-${tm}`)) || (autoSid && skippedSet.has(`${autoSid}::${ty}-${tm}`))) return false;
+                if ((sid && stoppedMap[sid] !== undefined && ((ty * 12) + tm) >= Number(stoppedMap[sid])) ||
+                    (autoSid && stoppedMap[autoSid] !== undefined && ((ty * 12) + tm) >= Number(stoppedMap[autoSid]))) return false;
+                return true;
+            });
+            return appState.transactions.length !== beforeLen;
+        }
+
+        function saveStoppedAndSkippedMaps(stoppedMap, skippedArr) {
+            if (stoppedMap && typeof stoppedMap === 'object') {
+                const cur = getStoppedSeriesMap();
+                Object.keys(stoppedMap).forEach(sid => {
+                    const val = Number(stoppedMap[sid]);
+                    if (!isNaN(val)) {
+                        cur[sid] = cur[sid] !== undefined ? Math.min(Number(cur[sid]), val) : val;
+                    }
+                });
+                try {
+                    localStorage.setItem(getStorageKey('orcamento_stopped_fixed_series_v1'), JSON.stringify(cur));
+                } catch (e) {}
+            }
+            if (Array.isArray(skippedArr)) {
+                const curSet = getSkippedFixedMonthsSet();
+                skippedArr.forEach(k => { if (k) curSet.add(String(k)); });
+                try {
+                    localStorage.setItem(getStorageKey('orcamento_skipped_fixed_months_v1'), JSON.stringify(Array.from(curSet)));
+                } catch (e) {}
+            }
+        }
+
         function addSkippedFixedMonth(sid, year, month) {
             if (!sid) return;
             const set = getSkippedFixedMonthsSet();
@@ -4942,7 +4988,9 @@ function doGet(e) {
                 const template = items[items.length - 1];
                 const startY = Number(template.year) || currentYear;
                 const startM = Number(template.month) || 0;
-                const stopYM = stoppedMap[sid] !== undefined ? Number(stoppedMap[sid]) : null;
+                const autoSid = `auto_series_${template.type}_${template.paymentMethod || 'bank'}_${template.cardId || 'none'}_${String(template.description || '').trim().toLowerCase()}`;
+                const stopVal = stoppedMap[sid] !== undefined ? Number(stoppedMap[sid]) : (stoppedMap[autoSid] !== undefined ? Number(stoppedMap[autoSid]) : null);
+                const stopYM = stopVal;
                 const templateDay = template.dueDate && template.dueDate.includes('-')
                     ? (Number(template.dueDate.split('-')[2]) || 10)
                     : 10;
@@ -4957,7 +5005,8 @@ function doGet(e) {
 
                     const key = `${cy}-${cm}`;
                     const skipKey = `${sid}::${key}`;
-                    if (!existingYM.has(key) && !skippedSet.has(skipKey)) {
+                    const autoSkipKey = `${autoSid}::${key}`;
+                    if (!existingYM.has(key) && !skippedSet.has(skipKey) && !skippedSet.has(autoSkipKey)) {
                         const maxD = new Date(cy, cm + 1, 0).getDate();
                         const safeD = Math.min(templateDay, maxD);
                         const dIso = `${cy}-${String(cm + 1).padStart(2, '0')}-${String(safeD).padStart(2, '0')}`;
@@ -7457,7 +7506,11 @@ function doGet(e) {
 
             document.getElementById('btnConfirmDelProceed').onclick = () => {
                 closeModal('modalConfirmDelete');
-                if (tx.isFixed && tx.fixedSeriesId) {
+                if (tx.isFixed) {
+                    if (!tx.fixedSeriesId) {
+                        const baseDesc = String(tx.description || '').trim().toLowerCase();
+                        tx.fixedSeriesId = `auto_series_${tx.type}_${tx.paymentMethod || 'bank'}_${tx.cardId || 'none'}_${baseDesc}`;
+                    }
                     pendingSeriesAction = { action: 'delete', tx };
                     document.getElementById('seriesScopeTitle').textContent = 'Excluir Lançamento Fixo';
                     document.getElementById('seriesScopeDesc').textContent = `Deseja excluir "${tx.description}" apenas deste mês ou deste e dos próximos meses?`;
@@ -8590,19 +8643,29 @@ function doGet(e) {
             const sid = tx.fixedSeriesId;
 
             if (action === 'delete') {
+                const txBaseDesc = String(tx.description || '').trim().toLowerCase();
+                const isSameSeries = t => {
+                    if (sid && t.fixedSeriesId === sid) return true;
+                    if (t.isFixed && String(t.description || '').trim().toLowerCase() === txBaseDesc && t.type === tx.type && (t.paymentMethod || 'bank') === (tx.paymentMethod || 'bank')) return true;
+                    return false;
+                };
                 if (scope === 'subsequent') {
-                    setSeriesStoppedAt(sid, sy, sm);
-                    appState.transactions = appState.transactions.filter(t => !(t.fixedSeriesId === sid && (Number(t.year) > sy || (Number(t.year) === sy && Number(t.month) >= sm))));
+                    if (sid) setSeriesStoppedAt(sid, sy, sm);
+                    const autoSid = `auto_series_${tx.type}_${tx.paymentMethod || 'bank'}_${tx.cardId || 'none'}_${txBaseDesc}`;
+                    setSeriesStoppedAt(autoSid, sy, sm);
+                    appState.transactions = appState.transactions.filter(t => !(isSameSeries(t) && (Number(t.year) > sy || (Number(t.year) === sy && Number(t.month) >= sm))));
                     // Marca o último registro anterior restante como não fixo para impedir reprojeção futura
                     const remainingSeries = appState.transactions
-                        .filter(t => t.fixedSeriesId === sid)
+                        .filter(t => isSameSeries(t))
                         .sort((a, b) => ((Number(a.year) * 12) + Number(a.month)) - ((Number(b.year) * 12) + Number(b.month)));
                     if (remainingSeries.length > 0) {
                         remainingSeries[remainingSeries.length - 1].isFixed = false;
                     }
                 } else {
-                    addSkippedFixedMonth(sid, sy, sm);
-                    appState.transactions = appState.transactions.filter(t => t.id !== tx.id);
+                    if (sid) addSkippedFixedMonth(sid, sy, sm);
+                    const autoSid = `auto_series_${tx.type}_${tx.paymentMethod || 'bank'}_${tx.cardId || 'none'}_${txBaseDesc}`;
+                    addSkippedFixedMonth(autoSid, sy, sm);
+                    appState.transactions = appState.transactions.filter(t => t.id !== tx.id && !(isSameSeries(t) && Number(t.year) === sy && Number(t.month) === sm));
                 }
                 toast('Lançamento(s) excluído(s).');
             } else if (action === 'edit') {
@@ -10621,7 +10684,9 @@ function doGet(e) {
                         bankAccountConfig: appState.bankAccountConfig,
                         categories: appState.categories,
                         creditCards: appState.creditCards,
-                        transactions: appState.transactions
+                        transactions: appState.transactions,
+                        stoppedFixedSeries: getStoppedSeriesMap(),
+                        skippedFixedMonths: Array.from(getSkippedFixedMonthsSet())
                     })
                 });
                 const now = new Date(syncIso);
@@ -10664,6 +10729,8 @@ function doGet(e) {
                     if (Array.isArray(data.transactions)) appState.transactions = data.transactions;
                     if (data.bankAccountConfig) appState.bankAccountConfig = data.bankAccountConfig;
                     if (data.walletBalance !== undefined) appState.walletBalance = Number(data.walletBalance) || 0;
+                    saveStoppedAndSkippedMaps(data.stoppedFixedSeries, data.skippedFixedMonths);
+                    applyFixedSeriesExclusionsToTransactions();
                     const restoredIso = data.lastModified || new Date().toISOString();
                     setLocalSyncTimestampIso(restoredIso);
                     const dt = new Date(restoredIso);
@@ -10695,7 +10762,9 @@ function doGet(e) {
                     creditCards: appState.creditCards,
                     transactions: appState.transactions,
                     walletBalance: appState.walletBalance,
-                    bankAccountConfig: appState.bankAccountConfig
+                    bankAccountConfig: appState.bankAccountConfig,
+                    stoppedFixedSeries: getStoppedSeriesMap(),
+                    skippedFixedMonths: Array.from(getSkippedFixedMonthsSet())
                 }
             };
             const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -10721,6 +10790,8 @@ function doGet(e) {
                     if (Array.isArray(st.transactions)) appState.transactions = st.transactions;
                     if (st.walletBalance !== undefined) appState.walletBalance = Number(st.walletBalance) || 0;
                     if (st.bankAccountConfig) appState.bankAccountConfig = st.bankAccountConfig;
+                    saveStoppedAndSkippedMaps(st.stoppedFixedSeries, st.skippedFixedMonths);
+                    applyFixedSeriesExclusionsToTransactions();
                     ensureFixedSeriesProjection();
                     saveState();
                     refreshAll();
