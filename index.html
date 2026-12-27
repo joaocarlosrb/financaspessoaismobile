@@ -476,21 +476,31 @@
             color: #ffffff;
         }
 
-        /* Modal Nova Transação em tela cheia respeitando bordas em cima e embaixo, com campos maiores */
+        /* Modal Nova Transação estável ao abrir teclado e ao rolar (sem sobra de espaço embaixo) */
         #modalTransaction {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100dvh;
             padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)) 12px;
+            overflow: hidden;
         }
         #modalTransaction .modal-sheet {
-            --modal-vh: var(--app-dvh, 100dvh);
             width: 100%;
             max-width: 600px;
-            height: calc(var(--modal-vh) - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
-            max-height: calc(var(--modal-vh) - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+            height: auto;
+            max-height: calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+            display: flex;
+            flex-direction: column;
+            transition: none !important;
         }
         #modalTransaction #txForm {
             overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
             padding: 16px;
             gap: 0;
+            flex: 1 1 auto;
+            min-height: 0;
         }
         #modalTransaction #txForm > * + * {
             margin-top: 12px !important;
@@ -500,7 +510,7 @@
         #modalTransaction #txForm textarea {
             padding-top: 11px !important;
             padding-bottom: 11px !important;
-            font-size: 15px !important;
+            font-size: 16px !important;
         }
         /* Modal Visão Geral do Cartão com o mesmo tamanho do Modal Nova Transação */
         #modalCardOverview {
@@ -524,7 +534,6 @@
         }
 
         /* Ajuste suave de tamanho nos modais ao exibir/ocultar campos */
-        #modalTransaction .modal-sheet,
         #modalConfirmExpensePayment .modal-sheet {
             transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1), max-height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
         }
@@ -3755,19 +3764,13 @@ function doGet(e) {
         }, { passive: false });
 
         function syncViewportHeightVar() {
-            const vv = window.visualViewport;
-            const h = vv ? vv.height : window.innerHeight;
+            const h = window.innerHeight;
             if (h > 0) {
                 document.documentElement.style.setProperty('--app-dvh', `${Math.round(h)}px`);
             }
         }
         syncViewportHeightVar();
-        window.addEventListener('resize', syncViewportHeightVar, { passive: true });
-        window.addEventListener('orientationchange', () => setTimeout(syncViewportHeightVar, 120), { passive: true });
-        if (window.visualViewport) {
-            window.visualViewport.addEventListener('resize', syncViewportHeightVar, { passive: true });
-            window.visualViewport.addEventListener('scroll', syncViewportHeightVar, { passive: true });
-        }
+        window.addEventListener('orientationchange', () => setTimeout(syncViewportHeightVar, 150), { passive: true });
 
         function openModal(id) {
             syncViewportHeightVar();
