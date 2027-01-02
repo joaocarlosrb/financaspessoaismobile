@@ -1087,8 +1087,8 @@
 
                     <div class="p-3.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white flex items-center justify-between gap-2">
                         <div>
-                            <span class="text-xs sm:text-sm font-bold text-slate-200 block">Saldo Final Projetado</span>
-                            <span class="text-xs text-slate-400">Anterior + Entradas - Saídas</span>
+                            <span class="text-xs sm:text-sm font-bold text-slate-200 block">Saldo Conta Bancária</span>
+                            <span class="text-xs text-slate-400">Saldo atual em conta</span>
                         </div>
                         <strong id="dashBankFinal" class="text-2xl sm:text-3xl font-black text-emerald-400 shrink-0">R$ 0,00</strong>
                     </div>
@@ -1437,6 +1437,10 @@
                     <div class="flex justify-between">
                         <span class="text-slate-500">Saldo Anterior:</span>
                         <strong id="accBankPrior" class="font-extrabold">R$ 0,00</strong>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">Saldo Conta Bancária:</span>
+                        <strong id="accBankCurrent" class="font-extrabold">R$ 0,00</strong>
                     </div>
                     <div class="flex justify-between">
                         <span class="text-slate-500">Entradas no Período:</span>
@@ -2979,7 +2983,7 @@
             </div>
             <form onsubmit="handleBankAdjust(event)" class="p-4 space-y-3.5">
                 <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 flex justify-between items-center text-sm">
-                    <span class="text-slate-500">Saldo Projetado Atual:</span>
+                    <span class="text-slate-500">Saldo Conta Bancária Atual:</span>
                     <strong id="bankAdjCurrentLbl" class="text-base font-black">R$ 0,00</strong>
                 </div>
                 <div>
@@ -3403,6 +3407,7 @@ function doPost(e) {
   sm.appendRow(["Chave", "Valor"]);
   sm.appendRow(["lastModified", data.timestamp || new Date().toISOString()]);
   if (data.bankAccountConfig) sm.appendRow(["bankAccountConfig", JSON.stringify(data.bankAccountConfig)]);
+  if (data.bankBalance !== undefined) sm.appendRow(["bankBalance", String(data.bankBalance)]);
   if (data.walletBalance !== undefined) sm.appendRow(["walletBalance", String(data.walletBalance)]);
   if (data.stoppedFixedSeries && typeof data.stoppedFixedSeries === "object") sm.appendRow(["stoppedFixedSeries", JSON.stringify(data.stoppedFixedSeries)]);
   if (Array.isArray(data.skippedFixedMonths)) sm.appendRow(["skippedFixedMonths", JSON.stringify(data.skippedFixedMonths)]);
@@ -3436,13 +3441,14 @@ function doGet(e) {
     } catch(ex) {}
   }
 
-  var bankAccountConfig = null, walletBalance = 0, lastModified = "", stoppedFixedSeries = {}, skippedFixedMonths = [];
+  var bankAccountConfig = null, bankBalance = 0, walletBalance = 0, lastModified = "", stoppedFixedSeries = {}, skippedFixedMonths = [];
   var sm = ss.getSheetByName("Configuracao_Geral" + suffix);
   if (sm) {
     var mv = sm.getDataRange().getValues();
     for (var m = 1; m < mv.length; m++) {
       if (mv[m][0] === "lastModified") lastModified = String(mv[m][1]);
       if (mv[m][0] === "bankAccountConfig") { try { bankAccountConfig = JSON.parse(mv[m][1]); } catch(ex) {} }
+      if (mv[m][0] === "bankBalance") bankBalance = Number(mv[m][1]) || 0;
       if (mv[m][0] === "walletBalance") walletBalance = Number(mv[m][1]) || 0;
       if (mv[m][0] === "stoppedFixedSeries") { try { stoppedFixedSeries = JSON.parse(mv[m][1]) || {}; } catch(ex) {} }
       if (mv[m][0] === "skippedFixedMonths") { try { skippedFixedMonths = JSON.parse(mv[m][1]) || []; } catch(ex) {} }
@@ -3538,7 +3544,7 @@ function doGet(e) {
   return ContentService.createTextOutput(JSON.stringify({
     status: "success", lastModified: lastModified, profiles: profiles,
     transactions: txs, categories: categories, creditCards: creditCards,
-    bankAccountConfig: bankAccountConfig, walletBalance: walletBalance,
+    bankAccountConfig: bankAccountConfig, bankBalance: bankBalance, walletBalance: walletBalance,
     stoppedFixedSeries: stoppedFixedSeries, skippedFixedMonths: skippedFixedMonths
   })).setMimeType(ContentService.MimeType.JSON);
 }</textarea>
@@ -3719,6 +3725,7 @@ function doGet(e) {
             categories: [],
             creditCards: [],
             transactions: [],
+            bankBalance: 0,
             walletBalance: 0,
             bankAccountConfig: { name: 'Minha Conta Bancária', bankId: 'bank_generic', icon: 'fa-building-columns', bg: '#0f766e', color: '#ffffff' },
             dueFilterType: 'expense',
@@ -5079,6 +5086,7 @@ function doGet(e) {
                 const rawBank = localStorage.getItem(getStorageKey('orcamento_bank_config_v1', appState.activeProfileId));
                 appState.bankAccountConfig = rawBank ? JSON.parse(rawBank) : { name: 'Minha Conta Bancária', bankId: 'bank_generic', icon: 'fa-building-columns', bg: '#0f766e', color: '#ffffff' };
 
+                appState.bankBalance = parseFloat(localStorage.getItem(getStorageKey('orcamento_bank_balance_v10', appState.activeProfileId))) || 0;
                 appState.walletBalance = parseFloat(localStorage.getItem(getStorageKey('orcamento_wallet_balance_v10', appState.activeProfileId))) || 0;
                 appState.lastSyncTime = localStorage.getItem(getStorageKey('orcamento_last_sync_time', appState.activeProfileId)) || '';
             } catch (e) {
@@ -5116,6 +5124,7 @@ function doGet(e) {
                 localStorage.setItem(getStorageKey('orcamento_cards_v10'), JSON.stringify(appState.creditCards));
                 localStorage.setItem(getStorageKey('orcamento_transactions_v10'), JSON.stringify(appState.transactions));
                 localStorage.setItem(getStorageKey('orcamento_bank_config_v1'), JSON.stringify(appState.bankAccountConfig));
+                localStorage.setItem(getStorageKey('orcamento_bank_balance_v10'), String(appState.bankBalance || 0));
                 localStorage.setItem(getStorageKey('orcamento_wallet_balance_v10'), String(appState.walletBalance || 0));
             } catch (e) {}
             if (options.autoBackup) {
@@ -5456,7 +5465,8 @@ function doGet(e) {
                 }
             });
 
-            return { prior, inc, exp, cards, final: prior + inc - exp - cards };
+            const bankBalance = Number(appState.bankBalance) || 0;
+            return { bankBalance, prior, inc, exp, cards, final: bankBalance + prior + inc - exp - cards };
         }
 
         function calcAccumulatedInvestments() {
@@ -5598,7 +5608,9 @@ function doGet(e) {
             document.getElementById('dashBankIncome').textContent = `+ ${fmtBRL(bank.inc)}`;
             document.getElementById('dashBankExpense').textContent = `- ${fmtBRL(bank.exp)}`;
             document.getElementById('dashBankCards').textContent = `- ${fmtBRL(bank.cards)}`;
-            document.getElementById('dashBankFinal').textContent = fmtBRL(bank.final);
+            const dashBankFinalEl = document.getElementById('dashBankFinal');
+            dashBankFinalEl.textContent = fmtBRL(bank.bankBalance);
+            dashBankFinalEl.className = `text-2xl sm:text-3xl font-black shrink-0 ${bank.bankBalance < 0 ? 'text-rose-400' : 'text-emerald-400'}`;
             const dashWalletEl = document.getElementById('dashWalletFinal');
             if (dashWalletEl) dashWalletEl.textContent = fmtBRL(wallet);
             renderDashAccountMode();
@@ -9646,6 +9658,11 @@ function doGet(e) {
             document.getElementById('accBankIconBox').style.backgroundColor = cfg.bg;
             document.getElementById('accBankIconBox').style.color = cfg.color;
             document.getElementById('accBankPrior').textContent = fmtBRL(b.prior);
+            const accBankCurEl = document.getElementById('accBankCurrent');
+            if (accBankCurEl) {
+                accBankCurEl.textContent = fmtBRL(b.bankBalance);
+                accBankCurEl.className = `font-extrabold ${b.bankBalance < 0 ? 'text-rose-600' : 'text-slate-900 dark:text-white'}`;
+            }
             document.getElementById('accBankInc').textContent = `+ ${fmtBRL(b.inc)}`;
             document.getElementById('accBankExp').textContent = `- ${fmtBRL(b.exp)}`;
             document.getElementById('accBankCards').textContent = `- ${fmtBRL(b.cards)}`;
@@ -9654,7 +9671,8 @@ function doGet(e) {
         }
 
         function openBankAdjustModal() {
-            document.getElementById('bankAdjCurrentLbl').textContent = fmtBRL(calcBankSummary().final);
+            const curBank = Number(appState.bankBalance) || 0;
+            document.getElementById('bankAdjCurrentLbl').textContent = fmtBRL(curBank);
             document.getElementById('bankAdjTargetInput').value = '';
             openModal('modalBankAdjust');
         }
@@ -9663,42 +9681,11 @@ function doGet(e) {
             e.preventDefault();
             const target = parseFloat(document.getElementById('bankAdjTargetInput').value);
             if (isNaN(target)) return;
-            const diff = target - calcBankSummary().final;
-            if (Math.abs(diff) < 0.01) {
-                closeModal('modalBankAdjust');
-                return;
-            }
-            const now = new Date();
-            const y = appState.selectedYear;
-            const m = appState.selectedMonth !== 'ALL' ? Number(appState.selectedMonth) : now.getMonth();
-            const dStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-
-            appState.transactions.unshift({
-                id: 'tx_adj_' + Date.now(),
-                description: `Reajuste de Saldo - ${appState.bankAccountConfig.name}`,
-                notes: 'Conciliação bancária',
-                originalAmount: Math.abs(diff),
-                interestPenalty: 0,
-                taxes: 0,
-                amount: Math.abs(diff),
-                year: y,
-                month: m,
-                operationDate: dStr,
-                dueDate: dStr,
-                type: diff > 0 ? 'income' : 'expense',
-                paymentMethod: 'bank',
-                cardId: null,
-                categoryId: appState.categories[0]?.id || 'cat_moradia',
-                subcategoryId: '',
-                paid: true,
-                isFixed: false,
-                currentInstallment: 1,
-                totalInstallments: 1
-            });
+            appState.bankBalance = target;
             saveState({ autoBackup: true });
             refreshAll();
             closeModal('modalBankAdjust');
-            toast('Saldo bancário conciliado!');
+            toast('Saldo da conta bancária atualizado!');
         }
 
         function openBankCustomizeModal() {
@@ -10696,7 +10683,9 @@ function doGet(e) {
                         profileId: appState.activeProfileId,
                         profiles: getProfiles(),
                         timestamp: syncIso,
-                        walletBalance: appState.walletBalance,
+                        bankBalance: appState.bankBalance,
+                        bankBalance: appState.bankBalance,
+                    walletBalance: appState.walletBalance,
                         bankAccountConfig: appState.bankAccountConfig,
                         categories: appState.categories,
                         creditCards: appState.creditCards,
@@ -10744,6 +10733,7 @@ function doGet(e) {
                     if (Array.isArray(data.creditCards)) appState.creditCards = data.creditCards;
                     if (Array.isArray(data.transactions)) appState.transactions = data.transactions;
                     if (data.bankAccountConfig) appState.bankAccountConfig = data.bankAccountConfig;
+                    if (data.bankBalance !== undefined) appState.bankBalance = Number(data.bankBalance) || 0;
                     if (data.walletBalance !== undefined) appState.walletBalance = Number(data.walletBalance) || 0;
                     saveStoppedAndSkippedMaps(data.stoppedFixedSeries, data.skippedFixedMonths);
                     applyFixedSeriesExclusionsToTransactions();
@@ -10804,6 +10794,7 @@ function doGet(e) {
                     if (Array.isArray(st.categories)) appState.categories = st.categories;
                     if (Array.isArray(st.creditCards)) appState.creditCards = st.creditCards;
                     if (Array.isArray(st.transactions)) appState.transactions = st.transactions;
+                    if (st.bankBalance !== undefined) appState.bankBalance = Number(st.bankBalance) || 0;
                     if (st.walletBalance !== undefined) appState.walletBalance = Number(st.walletBalance) || 0;
                     if (st.bankAccountConfig) appState.bankAccountConfig = st.bankAccountConfig;
                     saveStoppedAndSkippedMaps(st.stoppedFixedSeries, st.skippedFixedMonths);
