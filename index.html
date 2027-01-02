@@ -476,7 +476,7 @@
             color: #ffffff;
         }
 
-        /* Modal Nova Transação estável ao abrir teclado e ao rolar (sem sobra de espaço embaixo) */
+        /* Modal Nova Transação com rolagem interna e barra lateral funcionando */
         #modalTransaction {
             position: fixed;
             inset: 0;
@@ -492,15 +492,28 @@
             max-height: calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
             display: flex;
             flex-direction: column;
+            min-height: 0;
+            overflow: hidden;
             transition: none !important;
         }
         #modalTransaction #txForm {
-            overflow-y: auto;
+            overflow-y: auto !important;
+            overflow-x: hidden;
             -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
+            touch-action: pan-y;
             padding: 16px;
             gap: 0;
             flex: 1 1 auto;
             min-height: 0;
+            max-height: 100%;
+        }
+        #modalTransaction #txForm::-webkit-scrollbar {
+            width: 6px;
+        }
+        #modalTransaction #txForm::-webkit-scrollbar-thumb {
+            background-color: rgba(148, 163, 184, 0.55);
+            border-radius: 9999px;
         }
         #modalTransaction #txForm > * + * {
             margin-top: 12px !important;
@@ -2121,7 +2134,7 @@
                 </button>
             </div>
 
-            <form id="txForm" onsubmit="handleSaveTransaction(event)" class="px-3.5 py-2.5 space-y-2 flex-1">
+            <form id="txForm" onsubmit="handleSaveTransaction(event)" class="px-3.5 py-2.5 space-y-2 flex-1 overflow-y-auto min-h-0">
                 <input type="hidden" id="txId">
                 <input type="hidden" id="txType" value="expense">
                 <input type="hidden" id="txMethod" value="bank">
@@ -3757,7 +3770,7 @@ function doGet(e) {
 
         document.addEventListener('touchmove', function(e) {
             if (!document.body.classList.contains('modal-open')) return;
-            const scrollableInsideModal = e.target.closest('.modal-sheet .overflow-y-auto, .modal-sheet .overflow-x-auto, .modal-sheet textarea');
+            const scrollableInsideModal = e.target.closest('.modal-sheet .overflow-y-auto, .modal-sheet .overflow-x-auto, .modal-sheet #txForm, .modal-sheet textarea');
             if (!scrollableInsideModal) {
                 e.preventDefault();
             }
